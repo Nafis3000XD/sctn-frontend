@@ -19,3 +19,8 @@ Append a dated entry for each durable change. Include affected areas, verificati
 
 - Identify Groq as the provider for general chat and remind users to keep personal details out of chat.
 - Verified 89 tests, both builds, frontend lint, and a production request with a mocked Groq response. A live request needs an API key.
+
+## 2026-12-08 Performance and cleanup
+
+- Load the assistant upon first open and use the branded sidebar and favicon. Fetch admin data by page, refresh verifier grants only on the grants page, and stop background polling while hidden. Add admin correction alerts and keep delayed support replies scoped to their original conversation. Remove the unused Vercel CLI dependency and orphaned assets.
+- Verified 92 local tests, type checks, lint, frontend build, and local browser flows. Live Groq was checked locally. A separate production-mode Caddy smoke test used a temporary SQLite database and a mocked Groq response. This branch is the paired GitHub source release.

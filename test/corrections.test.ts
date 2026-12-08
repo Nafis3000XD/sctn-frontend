@@ -26,7 +26,7 @@ describe('citizen assistant intents', () => {
   });
 
   it.each(['What is climate change?', 'How do I change my bike tire?', 'What is HTTP status 404?', 'What is a passport?'])(
-    'routes a general question to the local model path: %s',
+    'routes a general question to the Groq path: %s',
     question => expect(recognizeIntent(question).type).toBe('clarify')
   );
 

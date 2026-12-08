@@ -1,14 +1,15 @@
 import PrivateFileButton from '../components/PrivateFileButton';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Sidebar from '../components/Sidebar';
 import Navbar from '../components/Navbar';
 import { Home, Search, FileCheck, ShieldAlert, FileText, CheckCircle } from 'lucide-react';
 import api from '../lib/axios';
 import { useAuthStore } from '../store/useAuthStore';
-import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from '../store/useSettingsStore';
 import { CitizenFullDetailsView } from '../components/CitizenFullDetailsView';
 import { VerifierRoleWidgets } from '../components/VerifierRoleWidgets';
+import { useVisiblePolling } from '../lib/useVisiblePolling';
 
 const parseRequestedData = (data: string): string => {
   try {
@@ -110,6 +111,9 @@ const VerifierDashboard = () => {
   // Verifications & Rules States
   const [consents, setConsents] = useState<any[]>([]);
   const [loadingConsents, setLoadingConsents] = useState(true);
+  const [consentsError, setConsentsError] = useState(false);
+  const [consentsRevision, setConsentsRevision] = useState(0);
+  const showGrants = useLocation().pathname.replace(/\/$/, '') === '/verifier/grants';
   const [selectedConsent, setSelectedConsent] = useState<any>(null);
   const [rules, setRules] = useState<any[]>([
     { field: 'age', operator: '>=', value: '18' }
@@ -156,34 +160,20 @@ const VerifierDashboard = () => {
   const [submittingIntelCrime, setSubmittingIntelCrime] = useState(false);
 
 
-  const fetchConsents = async () => {
+  const fetchConsents = useCallback(async (signal: AbortSignal) => {
     try {
-      setLoadingConsents(true);
-      const res = await api.get('/verifier/consents');
-      setConsents(res.data);
-    } catch {
-      console.error('Failed to fetch consents');
-    } finally {
-      setLoadingConsents(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchConsents();
-  }, []);
-
-  useEffect(() => {
-    // Poll at 1s to keep the dashboard up-to-date with real-time info.
-    const interval = setInterval(async () => {
-      try {
-        const res = await api.get('/verifier/consents');
-        setConsents(res.data);
-      } catch (e) {
-        console.error('Failed to poll consents', e);
+      const { data } = await api.get('/verifier/consents', { signal, timeout: 10000 });
+      if (!signal.aborted) {
+        setConsents(data);
+        setConsentsError(false);
       }
-    }, 1000);
-    return () => clearInterval(interval);
+    } catch {
+      if (!signal.aborted) setConsentsError(true);
+    } finally {
+      if (!signal.aborted) setLoadingConsents(false);
+    }
   }, []);
+  useVisiblePolling(fetchConsents, 15000, showGrants, consentsRevision);
 
   const getRoleLabel = (role?: string) => {
     if (!role) return '';
@@ -210,7 +200,6 @@ const VerifierDashboard = () => {
       });
       setRequestStatus('Request sent successfully. Waiting for citizen approval.');
       setCitizenId('');
-      fetchConsents(); // Refresh consents list
     } catch (err: any) {
       setRequestStatus(err.response?.data?.message || 'Failed to send request.');
     } finally {
@@ -852,6 +841,11 @@ const VerifierDashboard = () => {
                   {loadingConsents ? (
                     <div className="text-center py-8">
                       <div className="w-8 h-8 border-3 border-primary-500/30 border-t-primary-500 rounded-full animate-spin mx-auto" />
+                    </div>
+                  ) : consentsError ? (
+                    <div role="alert" className="flex flex-wrap items-center gap-3 py-4">
+                      <p>Could not load access grants.</p>
+                      <button type="button" className="correction-button" onClick={() => setConsentsRevision(value => value + 1)}>Retry</button>
                     </div>
                   ) : consents.length === 0 ? (
                     (user?.role !== 'IntelligenceDepartment') ? (

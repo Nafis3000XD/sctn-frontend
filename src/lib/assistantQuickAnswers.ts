@@ -31,7 +31,7 @@ const topics: { match: RegExp; en: string; bn: string }[] = [
   },
 ];
 
-export function demoAssistantAnswer(message: string): string | undefined {
+export function assistantQuickAnswer(message: string): string | undefined {
   const value = message.normalize('NFC').toLowerCase().trim();
   const bangla = /[\u0980-\u09ff]/u.test(value);
   if (/^(hello|hi|hey|good (?:morning|afternoon|evening))[!. ]*$|^(হ্যালো|সালাম|আসসালামু আলাইকুম)[!। ]*$/u.test(value)) {

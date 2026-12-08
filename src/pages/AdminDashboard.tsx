@@ -4,9 +4,14 @@ import Sidebar from '../components/Sidebar';
 import Navbar from '../components/Navbar';
 import { Home, Users, AlertTriangle, Activity, UserPlus, FileCheck, MessageSquare, Search, ClipboardList } from 'lucide-react';
 import api from '../lib/axios';
-import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { Link, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from '../store/useSettingsStore';
 import { CitizenFullDetailsView } from '../components/CitizenFullDetailsView';
+import { correctionPath } from '../lib/corrections';
+import { useVisiblePolling } from '../lib/useVisiblePolling';
+
+type CorrectionAlerts = { pendingCount: number; recent: { id: string; createdAt: string }[] };
+const adminDataRoutes = ['/admin', '/admin/fraud', '/admin/users', '/admin/logs', '/admin/requests'];
 
 const parseRequestedData = (data: string): string => {
   try {
@@ -21,15 +26,17 @@ const parseRequestedData = (data: string): string => {
 const AdminDashboard = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const isCorrections = useLocation().pathname.startsWith('/admin/corrections');
+  const section = useLocation().pathname.replace(/\/$/, '');
   const [stats, setStats] = useState<any>({});
+  const [correctionAlerts, setCorrectionAlerts] = useState<CorrectionAlerts>({ pendingCount: 0, recent: [] });
   const [alerts, setAlerts] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [consentRequests, setConsentRequests] = useState<any[]>([]);
   const [newUser, setNewUser] = useState({ email: '', password: '', role: 'Citizen' });
   const [createUserStatus, setCreateUserStatus] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadState, setLoadState] = useState<{ section: string; failed: boolean }>();
+  const [refresh, setRefresh] = useState(0);
   const [expandedAlertId, setExpandedAlertId] = useState<string | null>(null);
   const [loadingToggleStatus, setLoadingToggleStatus] = useState<string | null>(null);
 
@@ -55,40 +62,60 @@ const AdminDashboard = () => {
     }
   };
 
-  const fetchAllData = useCallback(async () => {
+  const fetchSection = useCallback(async (signal: AbortSignal) => {
     try {
-      const [statsRes, alertsRes, usersRes, logsRes, requestsRes] = await Promise.all([
-        api.get('/admin/stats'),
-        api.get('/admin/fraud-alerts'),
-        api.get('/admin/users'),
-        api.get('/admin/audit-logs'),
-        api.get('/admin/consent-requests')
-      ]);
-      setStats(statsRes.data);
-      setAlerts(alertsRes.data);
-      setUsers(usersRes.data);
-      setAuditLogs(logsRes.data);
-      setConsentRequests(requestsRes.data);
+      const get = (path: string, update: (data: any) => void) =>
+        api.get(path, { signal, timeout: 10000 }).then(({ data }) => {
+          if (!signal.aborted) update(data);
+        });
+      switch (section) {
+        case '/admin':
+          await Promise.all([get('/admin/stats', setStats), get('/admin/fraud-alerts', setAlerts)]);
+          break;
+        case '/admin/fraud':
+          await get('/admin/fraud-alerts', setAlerts);
+          break;
+        case '/admin/users':
+          await get('/admin/users', setUsers);
+          break;
+        case '/admin/logs':
+          await get('/admin/audit-logs', setAuditLogs);
+          break;
+        case '/admin/requests':
+          await get('/admin/consent-requests', setConsentRequests);
+          break;
+      }
+      if (!signal.aborted) setLoadState({ section, failed: false });
     } catch {
-      console.error('Failed to load admin data');
-    } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoadState({ section, failed: true });
+    }
+  }, [section]);
+  const needsSectionData = adminDataRoutes.includes(section);
+  useVisiblePolling(fetchSection, 15000, needsSectionData, refresh);
+
+  const fetchCorrectionAlerts = useCallback(async (signal: AbortSignal) => {
+    try {
+      const { data } = await api.get<CorrectionAlerts>(`${correctionPath(true)}/summary`, { signal, timeout: 10000 });
+      if (!signal.aborted) setCorrectionAlerts(data);
+    } catch {
+      // Keep the last successful count until the next refresh.
     }
   }, []);
+  useVisiblePolling(fetchCorrectionAlerts, 15000);
 
-  // Initial load + background refresh. 15s is ample for dashboard stats; 1s
-  // polling caused constant refetch + re-render and hammered the API.
-  useEffect(() => {
-    if (isCorrections) return;
-    fetchAllData();
-    const interval = setInterval(fetchAllData, 15000);
-    return () => clearInterval(interval);
-  }, [fetchAllData, isCorrections]);
+  const correctionNotifications = correctionAlerts.recent.map(({ id, createdAt }) => ({
+    id: `correction-${id}`,
+    title: t('correctionAlertTitle', 'Correction request needs review'),
+    description: t('correctionAlertDescription', 'Open the request to review the proposed change.'),
+    link: `/admin/corrections?request=${encodeURIComponent(id)}`,
+    severity: 'warning',
+    createdAt,
+  }));
 
   const handleResolve = async (alertId: string) => {
     try {
       await api.post('/admin/fraud-alerts/resolve', { alertId });
-      await fetchAllData();
+      setRefresh(value => value + 1);
     } catch (err) {
       console.error(err);
     }
@@ -98,7 +125,7 @@ const AdminDashboard = () => {
     setLoadingToggleStatus(userId);
     try {
       await api.post('/admin/users/toggle-status', { userId, isActive: !currentStatus });
-      await fetchAllData();
+      setRefresh(value => value + 1);
     } catch (err) {
       console.error('Failed to toggle user status:', err);
     } finally {
@@ -113,7 +140,7 @@ const AdminDashboard = () => {
       await api.post('/admin/users', newUser);
       setCreateUserStatus('User created successfully!');
       setNewUser({ email: '', password: '', role: 'Citizen' });
-      await fetchAllData();
+      setRefresh(value => value + 1);
     } catch (err: any) {
       setCreateUserStatus(err.response?.data?.message || 'Failed to create user');
     }
@@ -132,14 +159,6 @@ const AdminDashboard = () => {
 
   const getRoleLabel = (role: string) => role.replace(/([A-Z])/g, ' $1').trim();
 
-  if (loading && !isCorrections) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="w-8 h-8 border-3 border-primary-500/30 border-t-primary-500 rounded-full animate-spin" />
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen bg-background flex">
       <Sidebar links={links} />
@@ -147,12 +166,26 @@ const AdminDashboard = () => {
       <div className="min-w-0 flex-1 ml-14 lg:ml-64 relative overflow-auto h-dvh">
         <div className="absolute top-0 right-0 w-[min(500px,100%)] h-[500px] rounded-full bg-danger/10 blur-[120px] pointer-events-none" />
         
-        <Navbar title="Admin Control Center" />
+        <Navbar title="Admin Control Center" notifications={correctionNotifications} />
 
         <div className="p-3 sm:p-6 lg:p-8 relative z-10">
-          <Routes>
+          {needsSectionData && loadState?.section !== section ? (
+            <p role="status" className="text-text-muted">Loading…</p>
+          ) : needsSectionData && loadState?.failed ? (
+            <div role="alert" className="glass-card flex flex-wrap items-center gap-3 rounded-xl p-4">
+              <p>Could not load this page.</p>
+              <button type="button" className="correction-button" onClick={() => setRefresh(value => value + 1)}>Retry</button>
+            </div>
+          ) : <Routes>
             <Route path="/" element={
               <div className="space-y-8 animate-in">
+                {correctionAlerts.pendingCount > 0 && (
+                  <Link to="/admin/corrections" className="flex flex-wrap items-center gap-3 rounded-2xl border border-warning-500/40 bg-warning-500/10 p-4 text-text hover:bg-warning-500/15">
+                    <ClipboardList size={20} className="shrink-0 text-warning-400" aria-hidden="true" />
+                    <span className="font-semibold">{t('pendingCorrections', 'Correction requests awaiting review')} ({correctionAlerts.pendingCount})</span>
+                    <span className="text-sm underline sm:ml-auto">{t('reviewCorrections', 'Open correction queue')}</span>
+                  </Link>
+                )}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                   <div 
                     onClick={() => navigate('/admin/users')}
@@ -628,7 +661,7 @@ const AdminDashboard = () => {
             } />
 
             <Route path="*" element={<Navigate to="/admin" replace />} />
-          </Routes>
+          </Routes>}
         </div>
       </div>
     </div>
@@ -639,76 +672,61 @@ const SupportTicketsView = () => {
   const { t, lang } = useTranslation();
   const [supportThreads, setSupportThreads] = useState<any[]>([]);
   const [selectedCitizenId, setSelectedCitizenId] = useState<string | null>(null);
-  const [activeThreadMessages, setActiveThreadMessages] = useState<any[]>([]);
+  const [threadMessages, setThreadMessages] = useState<{ citizenId: string; items: any[] }>();
+  const [threadError, setThreadError] = useState<string>();
   const [newReplyMessage, setNewReplyMessage] = useState('');
-  const messagesEndRef = React.useRef<HTMLDivElement>(null);
+  const [replyStatus, setReplyStatus] = useState<{ citizenId: string; pending: boolean; error?: string }>();
+  const [threadsRevision, setThreadsRevision] = useState(0);
+  const [messagesRevision, setMessagesRevision] = useState(0);
+  const selectedCitizenRef = React.useRef<string | null>(null);
+  const chatRef = React.useRef<HTMLDivElement>(null);
+  const activeThreadMessages = threadMessages?.citizenId === selectedCitizenId ? threadMessages.items : [];
+  const latestMessageId = activeThreadMessages.at(-1)?.id;
 
-  // Poll support threads list
-  useEffect(() => {
-    let active = true;
-    const fetchThreads = async () => {
-      try {
-        const res = await api.get('/admin/support-tickets');
-        if (active) {
-          setSupportThreads(res.data);
-        }
-      } catch (err) {
-        console.error('Failed to fetch support threads:', err);
-      }
-    };
-    
-    fetchThreads();
-    const interval = setInterval(fetchThreads, 15000);
-    return () => {
-      active = false;
-      clearInterval(interval);
-    };
-  }, []);
-
-  // Poll selected thread messages
-  useEffect(() => {
-    if (!selectedCitizenId) {
-      setActiveThreadMessages([]);
-      return;
+  const fetchThreads = useCallback(async (signal: AbortSignal) => {
+    try {
+      const { data } = await api.get('/admin/support-tickets', { signal, timeout: 10000 });
+      if (!signal.aborted) setSupportThreads(data);
+    } catch (err) {
+      if (!signal.aborted) console.error('Failed to fetch support threads:', err);
     }
-    
-    let active = true;
-    const fetchMessages = async () => {
-      try {
-        const res = await api.get(`/admin/support-tickets/${selectedCitizenId}`);
-        if (active) {
-          setActiveThreadMessages(res.data);
-        }
-      } catch (err) {
-        console.error('Failed to fetch messages for thread:', err);
-      }
-    };
-    
-    fetchMessages();
-    const interval = setInterval(fetchMessages, 8000);
-    return () => {
-      active = false;
-      clearInterval(interval);
-    };
-  }, [selectedCitizenId]);
+  }, []);
+  useVisiblePolling(fetchThreads, 15000, true, threadsRevision);
 
-  // Scroll to bottom
+  const fetchMessages = useCallback(async (signal: AbortSignal) => {
+    if (!selectedCitizenId) return;
+    try {
+      const { data } = await api.get(`/admin/support-tickets/${selectedCitizenId}`, { signal, timeout: 10000 });
+      if (signal.aborted) return;
+      setThreadMessages({ citizenId: selectedCitizenId, items: data });
+      setThreadError(undefined);
+    } catch {
+      if (!signal.aborted) setThreadError(selectedCitizenId);
+    }
+  }, [selectedCitizenId]);
+  useVisiblePolling(fetchMessages, 8000, !!selectedCitizenId, messagesRevision);
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [activeThreadMessages]);
+    if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight;
+  }, [latestMessageId, selectedCitizenId]);
 
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newReplyMessage.trim() || !selectedCitizenId) return;
-    
-    const messageToSend = newReplyMessage;
-    setNewReplyMessage('');
-    
+    if (!newReplyMessage.trim() || !selectedCitizenId || replyStatus?.pending) return;
+    setReplyStatus({ citizenId: selectedCitizenId, pending: true });
     try {
-      const res = await api.post(`/admin/support-tickets/${selectedCitizenId}`, { message: messageToSend });
-      setActiveThreadMessages(prev => [...prev, res.data]);
-    } catch (err) {
-      console.error('Failed to send reply:', err);
+      const { data } = await api.post(`/admin/support-tickets/${selectedCitizenId}`, { message: newReplyMessage }, { timeout: 10000 });
+      if (selectedCitizenRef.current === selectedCitizenId) {
+        setNewReplyMessage('');
+        setThreadMessages(previous => previous?.citizenId === selectedCitizenId
+          ? { ...previous, items: [...previous.items.filter(message => message.id !== data.id), data] }
+          : previous);
+      }
+      setReplyStatus(undefined);
+      setMessagesRevision(value => value + 1);
+      setThreadsRevision(value => value + 1);
+    } catch {
+      setReplyStatus({ citizenId: selectedCitizenId, pending: false, error: 'Could not send the reply. Try again.' });
     }
   };
 
@@ -726,15 +744,16 @@ const SupportTicketsView = () => {
             : t
         )
       );
+      setThreadsRevision(value => value + 1);
     } catch (err) {
       console.error('Failed to toggle ticket status:', err);
     }
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 h-[calc(100vh-12rem)] animate-in">
+    <div className="grid grid-cols-1 gap-4 animate-in lg:h-[calc(100dvh-12rem)] lg:grid-cols-3 lg:gap-8">
       {/* Left Pane: Threads List */}
-      <div className="lg:col-span-1 glass-card rounded-2xl p-6 flex flex-col overflow-hidden h-full">
+      <div className="glass-card flex max-h-80 min-w-0 flex-col overflow-hidden rounded-2xl p-4 lg:h-full lg:max-h-none lg:p-6">
         <h3 className="text-xl font-semibold text-white mb-4">{t('supporttickets', 'Support Tickets')}</h3>
         <div className="flex-1 overflow-y-auto space-y-2 pr-1 scrollbar-thin">
           {supportThreads.length === 0 ? (
@@ -745,35 +764,42 @@ const SupportTicketsView = () => {
             supportThreads.map((thread) => {
               const isSelected = thread.citizenId === selectedCitizenId;
               return (
-                <div
+                <button
+                  type="button"
                   key={thread.citizenId}
-                  onClick={() => setSelectedCitizenId(thread.citizenId)}
-                  className={`p-4 rounded-xl border transition-all duration-200 cursor-pointer text-left ${
+                  onClick={() => {
+                    if (isSelected) return;
+                    selectedCitizenRef.current = thread.citizenId;
+                    setSelectedCitizenId(thread.citizenId);
+                    setNewReplyMessage('');
+                  }}
+                  aria-pressed={isSelected}
+                  className={`w-full p-4 rounded-xl border transition-all duration-200 cursor-pointer text-left ${
                     isSelected
                       ? 'bg-primary-500/20 text-white border-primary-500/30 shadow-[inset_0_0_20px_rgba(59,130,246,0.15)]'
                       : 'bg-surface/30 text-text border-white/5 hover:bg-surface-hover/30 hover:border-white/10'
                   }`}
                 >
-                  <div className="flex justify-between items-start gap-2">
-                    <h4 className="font-semibold text-sm truncate text-white">{thread.fullName}</h4>
+                  <span className="flex justify-between items-start gap-2">
+                    <span className="font-semibold text-sm truncate text-white">{thread.fullName}</span>
                     <span className="text-[10px] text-text-muted shrink-0">
                       {thread.lastMessageAt
                         ? new Date(thread.lastMessageAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                         : ''}
                     </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 mt-0.5">
-                    <p className="text-xs text-accent font-mono">{thread.citizenCode || 'No Citizen ID'}</p>
+                  </span>
+                  <span className="flex items-center justify-between gap-2 mt-0.5">
+                    <span className="text-xs text-accent font-mono">{thread.citizenCode || 'No Citizen ID'}</span>
                     {thread.supportStatus === 'Closed' && (
                       <span className="px-1.5 py-0.5 text-[9px] font-semibold bg-danger/15 text-danger border border-danger/20 rounded">
                         {lang === 'en' ? 'Closed' : 'বন্ধ'}
                       </span>
                     )}
-                  </div>
-                  <p className="text-xs text-text-muted truncate mt-2">
+                  </span>
+                  <span className="block text-xs text-text-muted truncate mt-2">
                     {thread.lastMessage || 'No messages'}
-                  </p>
-                </div>
+                  </span>
+                </button>
               );
             })
           )}
@@ -781,11 +807,11 @@ const SupportTicketsView = () => {
       </div>
 
       {/* Right Pane: Chat History */}
-      <div className="lg:col-span-2 glass-card rounded-2xl flex flex-col overflow-hidden h-full">
+      <div className="glass-card flex h-[min(34rem,75dvh)] min-w-0 flex-col overflow-hidden rounded-2xl lg:col-span-2 lg:h-full">
         {selectedCitizenId ? (
           <div className="flex flex-col h-full overflow-hidden">
             {/* Header */}
-            <div className="bg-slate-800/40 px-6 py-4 border-b border-white/5 flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 bg-slate-800/40 px-4 py-3 sm:px-6">
               <div className="text-left">
                 <div className="flex items-center gap-2">
                   <h4 className="font-bold text-white text-base">{selectedThread?.fullName || 'Citizen Support Thread'}</h4>
@@ -795,7 +821,7 @@ const SupportTicketsView = () => {
                     <span className="px-2 py-0.5 text-xs font-semibold bg-success/15 text-success border border-success/20 rounded-full">{lang === 'en' ? 'Open' : 'খোলা'}</span>
                   )}
                 </div>
-                <div className="flex items-center gap-2 mt-1">
+                <div className="mt-1 flex flex-wrap items-center gap-2 break-all">
                   <span className="text-xs text-accent font-mono">{selectedThread?.citizenCode}</span>
                   <span className="text-xs text-text-muted">•</span>
                   <span className="text-xs text-text-muted">{selectedThread?.email}</span>
@@ -818,8 +844,11 @@ const SupportTicketsView = () => {
             </div>
 
             {/* Chat list */}
-            <div className="flex-1 p-6 overflow-y-auto space-y-4 flex flex-col scrollbar-thin">
-              {activeThreadMessages.length === 0 ? (
+            <div ref={chatRef} className="flex min-h-0 flex-1 flex-col space-y-4 overflow-y-auto p-4 scrollbar-thin sm:p-6">
+              {threadError === selectedCitizenId && <p role="alert">Could not load messages. Retrying shortly.</p>}
+              {threadMessages?.citizenId !== selectedCitizenId ? (
+                threadError !== selectedCitizenId && <p role="status">Loading messages…</p>
+              ) : activeThreadMessages.length === 0 ? (
                 <div className="h-full flex items-center justify-center text-text-muted text-sm">
                   {lang === 'en' ? 'No messages in this thread.' : 'এই থ্রেডে কোনো বার্তা নেই।'}
                 </div>
@@ -831,7 +860,7 @@ const SupportTicketsView = () => {
                       key={msg.id}
                       className={`flex flex-col max-w-[70%] ${isAdmin ? 'self-end items-end' : 'self-start items-start'}`}
                     >
-                      <div className={`px-4 py-2.5 rounded-2xl text-sm ${
+                      <div className={`px-4 py-2.5 rounded-2xl text-sm [overflow-wrap:anywhere] ${
                         isAdmin
                           ? 'bg-primary-600 text-white rounded-tr-none'
                           : 'bg-white/5 text-white rounded-tl-none border border-white/5'
@@ -845,7 +874,6 @@ const SupportTicketsView = () => {
                   );
                 })
               )}
-              <div ref={messagesEndRef} />
             </div>
 
             {/* Input Form or Closed State */}
@@ -875,18 +903,21 @@ const SupportTicketsView = () => {
             ) : (
               <form
                 onSubmit={handleSendReply}
-                className="p-4 bg-slate-950/20 border-t border-white/5 flex gap-3"
+                className="p-4 bg-slate-950/20 border-t border-white/5 flex flex-wrap gap-3"
               >
+                {replyStatus?.citizenId === selectedCitizenId && replyStatus.error && <p className="basis-full text-sm" role="alert">{replyStatus.error}</p>}
                 <input
                   type="text"
                   value={newReplyMessage}
                   onChange={(e) => setNewReplyMessage(e.target.value)}
                   placeholder={lang === 'en' ? 'Type your reply to citizen...' : 'নাগরিককে আপনার উত্তর লিখুন...'}
-                  className="flex-1 bg-surface-hover/30 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-text-muted/50 focus:outline-none focus:ring-2 focus:ring-primary-500/50"
+                  disabled={replyStatus?.pending && replyStatus.citizenId === selectedCitizenId}
+                  className="min-w-0 flex-1 bg-surface-hover/30 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-text-muted/50 focus:outline-none focus:ring-2 focus:ring-primary-500/50"
                 />
                 <button
                   type="submit"
-                  className="bg-primary-600 hover:bg-primary-500 text-white font-semibold px-6 py-3 rounded-xl text-sm transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] shrink-0"
+                  disabled={replyStatus?.pending || !newReplyMessage.trim()}
+                  className="bg-primary-600 hover:bg-primary-500 text-white font-semibold px-6 py-3 rounded-xl text-sm transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] shrink-0 disabled:opacity-50"
                 >
                   {t('send', 'Send')}
                 </button>

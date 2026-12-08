@@ -4,13 +4,13 @@ import { Link } from 'react-router-dom';
 import api from '../../lib/axios';
 import { correctionError, correctionPath, describeStatus, recognizeIntent, statusLabels,
   type CorrectionFields, type CorrectionPage, type CorrectionSummary } from '../../lib/corrections';
-import { demoAssistantAnswer } from '../../lib/demoAssistant';
+import { assistantQuickAnswer } from '../../lib/assistantQuickAnswers';
 import { assistantTranscriptText, sctnGuide } from '../../lib/sctnAssistantGuide';
 import CorrectionForm from './CorrectionForm';
 
 type ChatMessage = { speaker: 'assistant' | 'citizen'; text: string; links?: NonNullable<ReturnType<typeof sctnGuide>>['links'] };
 
-const welcome = "Hi! I’m the SCTN demo assistant. What are you curious about today? You can ask a follow-up, explore SCTN, or get help with a correction.";
+const welcome = "Hi! I’m the SCTN Assistant. What are you curious about today? You can ask a follow-up, explore SCTN, or get help with a correction.";
 const actions = ['Request information correction', 'Track my requests', 'View correction guidelines', 'Contact support'];
 
 export default function CitizenAssistant({ onSupport, requested, onOpen, onSubmitted }: {
@@ -28,6 +28,7 @@ export default function CitizenAssistant({ onSupport, requested, onOpen, onSubmi
   const [saved, setSaved] = useState<CorrectionSummary>();
   const heading = useRef<HTMLHeadingElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
+  const transcript = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const conversation = useRef<{ question: string; answer: string }[]>([]);
   const field = catalog?.fields.find(item => item.field === fieldKey);
@@ -37,7 +38,16 @@ export default function CitizenAssistant({ onSupport, requested, onOpen, onSubmi
   }, [requested]);
 
   useEffect(() => {
-    log.current?.lastElementChild?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+    const viewport = transcript.current;
+    const latest = log.current?.lastElementChild;
+    if (!requested || !viewport || !latest) return;
+    const visible = viewport.getBoundingClientRect();
+    const message = latest.getBoundingClientRect();
+    if (message.top < visible.top || message.height + 24 > viewport.clientHeight) {
+      viewport.scrollTop += message.top - visible.top - 12;
+    } else if (message.bottom + 12 > visible.bottom) {
+      viewport.scrollTop += message.bottom - visible.bottom + 12;
+    }
   }, [messages, requested]);
 
   const reply = (text: string, links?: ChatMessage['links']) => setMessages(previous => [...previous.slice(-14), { speaker: 'assistant', text, links }]);
@@ -60,7 +70,7 @@ export default function CitizenAssistant({ onSupport, requested, onOpen, onSubmi
     setMessage('');
     setError('');
     const intent = recognizeIntent(text);
-    const answer = intent.type === 'private' ? undefined : demoAssistantAnswer(text);
+    const answer = intent.type === 'private' ? undefined : assistantQuickAnswer(text);
     const userText = assistantTranscriptText(text);
     setMessages(previous => [...previous.slice(-14), { speaker: 'citizen', text: userText }]);
     const guide = intent.type === 'private' || intent.type === 'tracking' ? undefined : sctnGuide(text);
@@ -154,11 +164,11 @@ export default function CitizenAssistant({ onSupport, requested, onOpen, onSubmi
         className="assistant-panel absolute bottom-full left-0 mb-3 h-[min(36rem,calc(100dvh-6rem))] w-[min(26rem,calc(100vw-2rem))] flex-col rounded-2xl border border-text/15 bg-surface shadow-2xl md:left-auto md:right-0"
         onKeyDown={event => { if (event.key === 'Escape' && !busy) close(false); }}>
         <header className="flex items-center gap-2 border-b border-text/15 p-3">
-          <h2 id="assistant-title" ref={heading} tabIndex={-1} className="mr-auto font-semibold">SCTN Assistant <span className="ml-1 text-xs font-normal text-text-muted">Demo</span></h2>
+          <h2 id="assistant-title" ref={heading} tabIndex={-1} className="mr-auto font-semibold">SCTN Assistant</h2>
           <button className="correction-button px-2" aria-label="Minimize assistant" onClick={() => close(false)}><Minus size={16} /></button>
           <button className="correction-button px-2" aria-label="Close assistant" disabled={busy} onClick={() => close(true)}><X size={16} /></button>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto p-3 text-sm">
+        <div ref={transcript} tabIndex={0} aria-label="Assistant conversation" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 text-sm">
           <div ref={log} role="log" aria-live="polite" className="space-y-2">
             {messages.map((item, index) => (
               <p key={index} className={`max-w-[95%] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-xl px-3 py-2 ${item.speaker === 'assistant' ? 'bg-background' : 'ml-auto w-fit bg-primary-500/15'}`}>

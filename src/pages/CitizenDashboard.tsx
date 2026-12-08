@@ -1,15 +1,17 @@
 import PrivateFileButton from '../components/PrivateFileButton';
-import CitizenAssistant from '../components/corrections/CitizenAssistant';
 import CorrectionRequests from '../components/corrections/CorrectionRequests';
-import { useEffect, useState, useCallback } from 'react';
+import { lazy, Suspense, useEffect, useState, useCallback } from 'react';
 import Sidebar from '../components/Sidebar';
 import Navbar from '../components/Navbar';
-import { Home, User, FileText, Shield, Bell, Clock, CheckCircle, XCircle, Upload, Eye, ShieldAlert, FileWarning, AlertCircle, ChevronDown, ChevronUp, Activity } from 'lucide-react';
+import { Home, User, FileText, Shield, Bell, Clock, CheckCircle, XCircle, Upload, Eye, ShieldAlert, FileWarning, AlertCircle, ChevronDown, ChevronUp, Activity, MessageCircle } from 'lucide-react';
 import api, { API_ORIGIN } from '../lib/axios';
 import { Routes, Route, Navigate, useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../store/useAuthStore';
 import { useNotificationStore } from '../store/useNotificationStore';
 import { useTranslation } from '../store/useSettingsStore';
+import { useVisiblePolling } from '../lib/useVisiblePolling';
+
+const CitizenAssistant = lazy(() => import('../components/corrections/CitizenAssistant'));
 
 const parseRequestedData = (data: string): string => {
   try {
@@ -142,6 +144,9 @@ const CitizenDashboard = () => {
   const [requests, setRequests] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [profileError, setProfileError] = useState(false);
+  const [activityError, setActivityError] = useState(false);
+  const [activityRevision, setActivityRevision] = useState(0);
 
   const { readIds, markAsRead, markAllRead: storeMarkAllRead } = useNotificationStore();
   const [copiedId, setCopiedId] = useState(false);
@@ -175,11 +180,21 @@ const CitizenDashboard = () => {
 
   // Support Chat Portal States
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantLoaded, setAssistantLoaded] = useState(false);
   const [correctionRevision, setCorrectionRevision] = useState(0);
   const [supportOpen, setSupportOpen] = useState(false);
   const [supportMessages, setSupportMessages] = useState<any[]>([]);
   const [newSupportMessage, setNewSupportMessage] = useState('');
   const [supportUnread, setSupportUnread] = useState(false);
+  const [supportRevision, setSupportRevision] = useState(0);
+  const [sendingSupport, setSendingSupport] = useState(false);
+  const [supportSendError, setSupportSendError] = useState(false);
+
+  const openAssistant = () => {
+    setSupportOpen(false);
+    setAssistantLoaded(true);
+    setAssistantOpen(true);
+  };
 
   // Document Upload States
   const [docType, setDocType] = useState('NID');
@@ -193,37 +208,57 @@ const CitizenDashboard = () => {
     if (previewImage) URL.revokeObjectURL(previewImage);
   }, [previewImage]);
 
-  const fetchData = async () => {
+  const fetchProfile = useCallback(async (signal?: AbortSignal) => {
     try {
-      const [profileRes, requestsRes, alertsRes] = await Promise.all([
-        api.get('/citizen/profile'),
-        api.get('/consent/requests'),
-        api.get('/citizen/alerts')
+      const { data } = await api.get('/citizen/profile', { signal, timeout: 10000 });
+      if (!signal?.aborted) {
+        setProfile(data);
+        setProfileError(false);
+      }
+    } catch {
+      if (!signal?.aborted) setProfileError(true);
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchProfile(controller.signal);
+    return () => controller.abort();
+  }, [fetchProfile]);
+
+  const fetchActivity = useCallback(async (signal: AbortSignal) => {
+    try {
+      const [requestsRes, alertsRes] = await Promise.all([
+        api.get('/consent/requests', { signal, timeout: 10000 }),
+        api.get('/citizen/alerts', { signal, timeout: 10000 }),
       ]);
-      setProfile(profileRes.data);
+      if (signal.aborted) return;
       setRequests(requestsRes.data);
       setNotifications(alertsRes.data);
+      setActivityError(false);
     } catch {
-      console.error('Failed to load dashboard data');
-    } finally {
-      setLoading(false);
+      if (!signal.aborted) setActivityError(true);
     }
-  };
+  }, []);
+  useVisiblePolling(fetchActivity, 30000, true, activityRevision);
 
-  const fetchSupportMessages = useCallback(async () => {
+  const fetchSupportMessages = useCallback(async (signal: AbortSignal) => {
     try {
-      const res = await api.get('/citizen/support-messages');
+      const res = await api.get('/citizen/support-messages', { signal, timeout: 10000 });
+      if (signal.aborted) return;
       setSupportMessages(res.data);
 
       const statusHeader = res.headers['x-support-status'];
       if (statusHeader) {
-        setProfile((prev: any) => prev ? {
+        setProfile((prev: any) => prev && prev.user?.supportStatus !== statusHeader ? {
           ...prev,
           user: {
             ...prev.user,
             supportStatus: statusHeader
           }
-        } : null);
+        } : prev);
       }
 
       if (!supportOpen && res.data.length > 0) {
@@ -241,17 +276,21 @@ const CitizenDashboard = () => {
         setSupportUnread(false);
       }
     } catch (err) {
-      console.error('Failed to fetch support messages:', err);
+      if (!signal.aborted) console.error('Failed to fetch support messages:', err);
     }
   }, [supportOpen]);
+  useVisiblePolling(fetchSupportMessages, supportOpen ? 10000 : 30000, !loading, supportRevision);
 
   const handleSendSupportMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSupportMessage.trim()) return;
+    if (!newSupportMessage.trim() || sendingSupport) return;
+    setSendingSupport(true);
+    setSupportSendError(false);
     try {
-      const res = await api.post('/citizen/support-messages', { message: newSupportMessage });
-      setSupportMessages(messages => [...messages, res.data]);
+      const res = await api.post('/citizen/support-messages', { message: newSupportMessage }, { timeout: 10000 });
+      setSupportMessages(messages => [...messages.filter(message => message.id !== res.data.id), res.data]);
       setNewSupportMessage('');
+      setSupportRevision(value => value + 1);
 
       setProfile((prev: any) => prev ? {
         ...prev,
@@ -265,43 +304,23 @@ const CitizenDashboard = () => {
         const chatContainer = document.getElementById('support-chat-messages');
         if (chatContainer) chatContainer.scrollTop = chatContainer.scrollHeight;
       }, 50);
-    } catch (err) {
-      console.error('Failed to send support message:', err);
+    } catch {
+      setSupportSendError(true);
+    } finally {
+      setSendingSupport(false);
     }
   };
 
   useEffect(() => {
     if (supportOpen) {
-      fetchSupportMessages();
       setSupportUnread(false);
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         const chatContainer = document.getElementById('support-chat-messages');
         if (chatContainer) chatContainer.scrollTop = chatContainer.scrollHeight;
       }, 100);
+      return () => clearTimeout(timer);
     }
-  }, [supportOpen, fetchSupportMessages]);
-
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  useEffect(() => {
-    const interval = setInterval(async () => {
-      if (document.hidden) return;
-      try {
-        const [requestsRes, alertsRes] = await Promise.all([
-          api.get('/consent/requests'),
-          api.get('/citizen/alerts')
-        ]);
-        setRequests(requestsRes.data);
-        setNotifications(alertsRes.data);
-        await fetchSupportMessages();
-      } catch (e) {
-        console.error('Failed to poll updates', e);
-      }
-    }, supportOpen ? 10000 : 30000);
-    return () => clearInterval(interval);
-  }, [supportOpen, fetchSupportMessages]);
+  }, [supportOpen]);
 
   const fineLogs: FineRecord[] = profile?.crimeInfo?.fineLogs ?? [];
   const crimeLogs: CrimeRecord[] = profile?.crimeInfo?.crimeLogs ?? [];
@@ -315,7 +334,7 @@ const CitizenDashboard = () => {
         status, 
         durationMinutes: status === 'Approved' ? (customDuration || 60) : undefined 
       });
-      await fetchData();
+      setActivityRevision(value => value + 1);
     } catch (err: any) {
       alert(err.response?.data?.message || 'Failed to respond to the consent request');
     }
@@ -324,7 +343,7 @@ const CitizenDashboard = () => {
   const handleRevokeConsent = async (requestId: string) => {
     try {
       await api.post('/consent/revoke', { requestId });
-      await fetchData();
+      setActivityRevision(value => value + 1);
     } catch (err: any) {
       alert(err.response?.data?.message || 'Failed to remove access');
     }
@@ -353,7 +372,7 @@ const CitizenDashboard = () => {
       setDocFile(null);
       const fileInput = document.getElementById('doc-file-input') as HTMLInputElement;
       if (fileInput) fileInput.value = '';
-      await fetchData();
+      await fetchProfile();
     } catch (err: any) {
       setUploadMessage({ type: 'error', text: err.response?.data?.message || 'Failed to upload document' });
     } finally {
@@ -690,6 +709,14 @@ const CitizenDashboard = () => {
         <Navbar title="Citizen Vault" notifications={notifications} />
 
         <div className="p-3 pb-24 sm:p-6 sm:pb-24 lg:p-8 lg:pb-24 relative z-10">
+          {profileError && <div role="alert" className="mb-4 flex flex-wrap items-center gap-3">
+            <p>Could not load your profile.</p>
+            <button type="button" className="correction-button" onClick={() => void fetchProfile()}>Retry profile</button>
+          </div>}
+          {activityError && <div role="alert" className="mb-4 flex flex-wrap items-center gap-3">
+            <p>Could not refresh permissions and notifications.</p>
+            <button type="button" className="correction-button" onClick={() => setActivityRevision(value => value + 1)}>Retry updates</button>
+          </div>}
           <Routes>
             <Route path="/" element={
               <div className="space-y-8 animate-in">
@@ -827,7 +854,7 @@ const CitizenDashboard = () => {
                 <div className="glass-card rounded-2xl p-3.5 sm:p-8">
                   <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-2xl font-semibold text-white">{t('myprofile', 'My Profile')}</h2>
-                    <button type="button" className="correction-button text-sm" onClick={() => { setSupportOpen(false); setAssistantOpen(true); }}>
+                    <button type="button" className="correction-button text-sm" onClick={openAssistant}>
                       {lang === 'en' ? 'Request a correction' : 'সংশোধনের অনুরোধ করুন'}
                     </button>
                   </div>
@@ -1698,15 +1725,25 @@ const CitizenDashboard = () => {
               </div>
             } />
 
-            <Route path="/corrections" element={<CorrectionRequests admin={false} revision={correctionRevision} onStart={() => { setSupportOpen(false); setAssistantOpen(true); }} />} />
+            <Route path="/corrections" element={<CorrectionRequests admin={false} revision={correctionRevision} onStart={openAssistant} />} />
             <Route path="*" element={<Navigate to="/citizen" replace />} />
           </Routes>
         </div>
       </div>
 
-      <CitizenAssistant requested={assistantOpen} onSubmitted={() => setCorrectionRevision(value => value + 1)}
-        onOpen={open => { if (open) setSupportOpen(false); setAssistantOpen(open); }}
-        onSupport={() => { setAssistantOpen(false); setSupportOpen(true); }} />
+      <Suspense fallback={<div role="status" className="fixed bottom-4 left-4 z-50 rounded-lg bg-surface p-3 md:bottom-6 md:left-auto md:right-48">Opening SCTN Assistant…</div>}>
+        {assistantLoaded ? (
+          <CitizenAssistant requested={assistantOpen} onSubmitted={() => setCorrectionRevision(value => value + 1)}
+            onOpen={open => { if (open) setSupportOpen(false); setAssistantOpen(open); }}
+            onSupport={() => { setAssistantOpen(false); setSupportOpen(true); }} />
+        ) : (
+          <div className="fixed bottom-4 left-4 z-50 md:bottom-6 md:left-auto md:right-48">
+            <button type="button" className="correction-primary gap-2 shadow-xl" aria-expanded={false} onClick={openAssistant}>
+              <MessageCircle size={18} /> SCTN Assistant
+            </button>
+          </div>
+        )}
+      </Suspense>
 
       {/* Floating Support Widget */}
       <div className="fixed bottom-4 right-4 z-50 flex sm:bottom-6 sm:right-6 flex-col items-end">
@@ -1777,6 +1814,7 @@ const CitizenDashboard = () => {
             )}
 
             {/* Input Form */}
+            {supportSendError && <p role="alert" className="px-3 pt-2 text-xs text-danger-400">Could not send your message. Try again.</p>}
             <form 
               onSubmit={handleSendSupportMessage} 
               className="p-3 bg-slate-950/40 border-t border-white/5 flex gap-2"
@@ -1784,13 +1822,15 @@ const CitizenDashboard = () => {
               <input
                 type="text"
                 value={newSupportMessage}
+                disabled={sendingSupport}
                 onChange={(e) => setNewSupportMessage(e.target.value)}
                 placeholder={t('typeMessage', 'Type your message...')}
-                className="flex-1 bg-surface-hover/30 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-text-muted/50 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                className="min-w-0 flex-1 bg-surface-hover/30 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-text-muted/50 focus:outline-none focus:ring-1 focus:ring-primary-500"
               />
               <button
                 type="submit"
-                className="bg-primary-600 hover:bg-primary-500 text-white font-medium px-4 py-2 rounded-xl text-xs transition-colors shrink-0"
+                disabled={sendingSupport || !newSupportMessage.trim()}
+                className="bg-primary-600 hover:bg-primary-500 text-white font-medium px-4 py-2 rounded-xl text-xs transition-colors shrink-0 disabled:opacity-50"
               >
                 {t('send', 'Send')}
               </button>

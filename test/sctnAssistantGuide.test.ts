@@ -29,6 +29,8 @@ describe('SCTN assistant guide', () => {
     expect(guide?.links.map(link => link.to)).toEqual([
       '/citizen/profile', '/citizen/corrections', '/citizen/permissions'
     ]);
+    expect(sctnGuide('sctn kivabe use kore')?.text).toContain('Profile theke nijer record dekhun');
+    expect(sctnGuide('sctn kivabe use kore')?.links[0].to).toBe('/citizen/profile');
     expect(sctnGuide('What causes the tides?')).toBeUndefined();
   });
 });

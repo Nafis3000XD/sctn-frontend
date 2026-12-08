@@ -52,7 +52,8 @@ export function sctnGuide(message: string): GuideReply | undefined {
     };
   }
 
-  if (/\b(?:what is sctn|what does sctn do|what is this (?:app|web\s?app|website|project)|what can (?:i do here|you do)|how (?:do i|can i|to) use (?:this|the|sctn)|how (?:does this work|do i get started)|(?:use|using) this (?:app|web\s?app|website))\b|কীভাবে (?:এই|এসসিটিএন)|এসসিটিএন কী/u.test(text)) {
+  const asksHowToUseSctn = banglish && /\b(?:sctn(?: app)?\s+(?:kivabe|kibhabe)\s+(?:use|bebohar)|(?:kivabe|kibhabe)\s+sctn(?: app)?\s+(?:use|bebohar))\b/u.test(text);
+  if (asksHowToUseSctn || /\b(?:what is sctn|what does sctn do|what is this (?:app|web\s?app|website|project)|what can (?:i do here|you do)|how (?:do i|can i|to) use (?:this|the|sctn)|how (?:does this work|do i get started)|(?:use|using) this (?:app|web\s?app|website))\b|কীভাবে (?:এই|এসসিটিএন)|এসসিটিএন কী/u.test(text)) {
     return {
       text: localize(
         'Start in Profile to check your records. If something is wrong, select Request a correction, choose the field, and add the correct value and a reason. Preview it before submitting. Use My Correction Requests to see the decision and Permissions to manage who can access your information.',

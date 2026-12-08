@@ -168,35 +168,36 @@ const Navbar = ({ title, notifications = [] }: { title: string; notifications?: 
                   notifications.map((n) => {
                     const isRead = readIds.includes(n.id);
                     return (
-                      <div 
+                      <button
+                        type="button"
                         key={n.id}
                         onClick={() => handleNotificationClick(n)}
-                        className={`p-2.5 rounded-xl border transition-all duration-200 cursor-pointer flex gap-3 ${
+                        className={`w-full p-2.5 rounded-xl border transition-all duration-200 cursor-pointer flex gap-3 text-left ${
                           isRead 
                             ? 'bg-white/2 border-transparent hover:bg-white/5' 
                             : 'bg-white/5 border-white/5 hover:bg-white/8 hover:border-white/10'
                         }`}
                       >
-                        <div className="pt-0.5 shrink-0">
+                        <span className="pt-0.5 shrink-0">
                           {getIcon(n.severity)}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between">
-                            <p className={`text-xs font-semibold truncate ${isRead ? 'text-text-muted' : 'text-white'}`}>
+                        </span>
+                        <span className="flex-1 min-w-0">
+                          <span className="flex items-center justify-between">
+                            <span className={`text-xs font-semibold truncate ${isRead ? 'text-text-muted' : 'text-white'}`}>
                               {n.title}
-                            </p>
+                            </span>
                             {!isRead && (
                               <span className="w-1.5 h-1.5 bg-primary-400 rounded-full shrink-0" />
                             )}
-                          </div>
-                          <p className="text-[11px] text-text-muted mt-0.5 line-clamp-2">
+                          </span>
+                          <span className="text-[11px] text-text-muted mt-0.5 line-clamp-2">
                             {n.description}
-                          </p>
+                          </span>
                           <span className="text-[9px] text-text-muted/60 mt-1 block">
                             {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </span>
-                        </div>
-                      </div>
+                        </span>
+                      </button>
                     );
                   })
                 )}

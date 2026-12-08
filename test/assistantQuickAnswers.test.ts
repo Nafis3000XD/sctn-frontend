@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { demoAssistantAnswer } from '../src/lib/demoAssistant';
+import { assistantQuickAnswer } from '../src/lib/assistantQuickAnswers';
 import { recognizeIntent } from '../src/lib/corrections';
 
-describe('local demo assistant', () => {
+describe('instant assistant answers', () => {
   it('answers general portal questions and a Bangla question without records', () => {
-    expect(demoAssistantAnswer('How can I revoke access?')).toContain('Open Permissions');
-    expect(demoAssistantAnswer('বাংলাদেশের রাজধানী কী?')).toContain('ঢাকা');
+    expect(assistantQuickAnswer('How can I revoke access?')).toContain('Open Permissions');
+    expect(assistantQuickAnswer('বাংলাদেশের রাজধানী কী?')).toContain('ঢাকা');
   });
   it('does simple arithmetic and leaves unfamiliar questions to the fallback', () => {
-    expect(demoAssistantAnswer('What is 18 * 7?')).toBe('126');
-    expect(demoAssistantAnswer('8/0')).toContain('undefined');
-    expect(demoAssistantAnswer('Who discovered Jupiter’s moons?')).toBeUndefined();
+    expect(assistantQuickAnswer('What is 18 * 7?')).toBe('126');
+    expect(assistantQuickAnswer('8/0')).toContain('undefined');
+    expect(assistantQuickAnswer('Who discovered Jupiter’s moons?')).toBeUndefined();
   });
   it('preserves Bangla correction and tracking intents', () => {
     expect(recognizeIntent('আমার নামে বানান ভুল আছে')).toEqual({ type: 'correction', field: 'fullName' });
