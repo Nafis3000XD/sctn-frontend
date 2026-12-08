@@ -24,3 +24,8 @@ Append a dated entry for each durable change. Include affected areas, verificati
 
 - Load the assistant upon first open and use the branded sidebar and favicon. Fetch admin data by page, refresh verifier grants only on the grants page, and stop background polling while hidden. Add admin correction alerts and keep delayed support replies scoped to their original conversation. Remove the unused Vercel CLI dependency and orphaned assets.
 - Verified 92 local tests, type checks, lint, frontend build, and local browser flows. Live Groq was checked locally. A separate production-mode Caddy smoke test used a temporary SQLite database and a mocked Groq response. This branch is the paired GitHub source release.
+
+## 2026-12-08 VM branch leftovers
+
+- The optimized VM branch serves the SPA through Caddy. Removed the unused Netlify and Vercel rewrite files.
+- Checked references against the current VM files.
