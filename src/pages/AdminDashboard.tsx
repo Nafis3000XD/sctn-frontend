@@ -1,17 +1,27 @@
-import ChangeRequestsView from '../components/ChangeRequestsView';
-import { parseRequestedData } from '../lib/consent';
+import CorrectionRequests from '../components/corrections/CorrectionRequests';
 import React, { useCallback, useEffect, useState } from 'react';
 import Sidebar from '../components/Sidebar';
 import Navbar from '../components/Navbar';
-import { Home, Users, AlertTriangle, Activity, UserPlus, FileCheck, MessageSquare, Search } from 'lucide-react';
+import { Home, Users, AlertTriangle, Activity, UserPlus, FileCheck, MessageSquare, Search, ClipboardList } from 'lucide-react';
 import api from '../lib/axios';
-import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from '../store/useSettingsStore';
 import { CitizenFullDetailsView } from '../components/CitizenFullDetailsView';
+
+const parseRequestedData = (data: string): string => {
+  try {
+    const parsed = JSON.parse(data);
+    if (Array.isArray(parsed)) return parsed.join(', ');
+    return String(parsed);
+  } catch {
+    return data;
+  }
+};
 
 const AdminDashboard = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const isCorrections = useLocation().pathname.startsWith('/admin/corrections');
   const [stats, setStats] = useState<any>({});
   const [alerts, setAlerts] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
@@ -69,10 +79,11 @@ const AdminDashboard = () => {
   // Initial load + background refresh. 15s is ample for dashboard stats; 1s
   // polling caused constant refetch + re-render and hammered the API.
   useEffect(() => {
+    if (isCorrections) return;
     fetchAllData();
     const interval = setInterval(fetchAllData, 15000);
     return () => clearInterval(interval);
-  }, [fetchAllData]);
+  }, [fetchAllData, isCorrections]);
 
   const handleResolve = async (alertId: string) => {
     try {
@@ -112,7 +123,7 @@ const AdminDashboard = () => {
     { name: 'Dashboard', path: '/admin', icon: <Home size={20} /> },
     { name: 'Search Citizen', path: '/admin/search', icon: <Search size={20} /> },
     { name: 'Users', path: '/admin/users', icon: <Users size={20} /> },
-    { name: 'Change Requests', path: '/admin/changes', icon: <FileCheck size={20} /> },
+    { name: 'Correction Requests', path: '/admin/corrections', icon: <ClipboardList size={20} /> },
     { name: 'Consent Requests', path: '/admin/requests', icon: <FileCheck size={20} /> },
     { name: 'Fraud Alerts', path: '/admin/fraud', icon: <AlertTriangle size={20} /> },
     { name: 'System Logs', path: '/admin/logs', icon: <Activity size={20} /> },
@@ -121,7 +132,7 @@ const AdminDashboard = () => {
 
   const getRoleLabel = (role: string) => role.replace(/([A-Z])/g, ' $1').trim();
 
-  if (loading) {
+  if (loading && !isCorrections) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="w-8 h-8 border-3 border-primary-500/30 border-t-primary-500 rounded-full animate-spin" />
@@ -132,39 +143,39 @@ const AdminDashboard = () => {
   return (
     <div className="min-h-screen bg-background flex">
       <Sidebar links={links} />
-
-      <div className="flex-1 ml-64 relative overflow-y-auto h-screen">
-        <div className="absolute top-0 right-0 w-[500px] h-[500px] rounded-full bg-danger/10 blur-[120px] pointer-events-none" />
-
+      
+      <div className="min-w-0 flex-1 ml-14 lg:ml-64 relative overflow-auto h-dvh">
+        <div className="absolute top-0 right-0 w-[min(500px,100%)] h-[500px] rounded-full bg-danger/10 blur-[120px] pointer-events-none" />
+        
         <Navbar title="Admin Control Center" />
 
-        <div className="p-8 relative z-10">
+        <div className="p-3 sm:p-6 lg:p-8 relative z-10">
           <Routes>
             <Route path="/" element={
               <div className="space-y-8 animate-in">
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                  <div
+                  <div 
                     onClick={() => navigate('/admin/users')}
                     className="glass-card rounded-2xl p-6 border-l-4 border-l-primary-500 hover:scale-[1.02] transition-transform duration-300 cursor-pointer"
                   >
                     <p className="text-text-muted text-sm font-medium mb-1">{t('totalusers', 'Total Users')}</p>
                     <h3 className="text-3xl font-bold text-white">{stats.totalCitizens || 0}</h3>
                   </div>
-                  <div
+                  <div 
                     onClick={() => navigate('/admin/requests')}
                     className="glass-card rounded-2xl p-6 border-l-4 border-l-accent hover:scale-[1.02] transition-transform duration-300 cursor-pointer"
                   >
                     <p className="text-text-muted text-sm font-medium mb-1">{t('consentrequests', 'Consent Requests')}</p>
                     <h3 className="text-3xl font-bold text-white">{stats.totalRequests || 0}</h3>
                   </div>
-                  <div
+                  <div 
                     onClick={() => navigate('/admin/requests')}
                     className="glass-card rounded-2xl p-6 border-l-4 border-l-success hover:scale-[1.02] transition-transform duration-300 cursor-pointer"
                   >
                     <p className="text-text-muted text-sm font-medium mb-1">{t('activepermissions', 'Active Permissions')}</p>
                     <h3 className="text-3xl font-bold text-white">{stats.activePermissions || 0}</h3>
                   </div>
-                  <div
+                  <div 
                     onClick={() => navigate('/admin/fraud')}
                     className="glass-card rounded-2xl p-6 border-l-4 border-l-danger hover:scale-[1.02] transition-transform duration-300 cursor-pointer"
                   >
@@ -201,7 +212,7 @@ const AdminDashboard = () => {
                             </td>
                             <td className="py-4 text-right">
                               {alert.status === 'Open' && (
-                                <button
+                                <button 
                                   onClick={() => handleResolve(alert.id)}
                                   className="px-3 py-1.5 bg-success/15 hover:bg-success/25 text-success border border-success/25 rounded-lg text-sm transition-all duration-200 hover:scale-[1.02]"
                                 >
@@ -230,7 +241,7 @@ const AdminDashboard = () => {
                     <UserPlus size={24} className="text-primary-400" />
                     <h2 className="text-2xl font-semibold text-white">Create New Account</h2>
                   </div>
-
+                  
                   {createUserStatus && (
                     <div className={`p-4 rounded-xl mb-6 text-sm font-medium ${
                       createUserStatus.includes('success') ? 'bg-success/15 text-success border border-success/20' : 'bg-danger/15 text-danger border border-danger/20'
@@ -354,7 +365,7 @@ const AdminDashboard = () => {
                             </td>
                             <td className="py-4 text-right">
                               {alert.status === 'Open' ? (
-                                <button
+                                <button 
                                   onClick={() => setExpandedAlertId(expandedAlertId === alert.id ? null : alert.id)}
                                   className="px-3 py-1.5 bg-primary-500/10 hover:bg-primary-500/20 text-primary-400 border border-primary-500/25 rounded-lg text-sm font-medium transition-all duration-200 cursor-pointer hover:scale-[1.02]"
                                 >
@@ -381,7 +392,7 @@ const AdminDashboard = () => {
                                       Mark Case as Resolved
                                     </button>
                                   </div>
-
+                                  
                                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                     {alert.involvedUsers?.map((u: any, idx: number) => (
                                       <div key={u.id} className="glass-card p-5 border border-white/10 rounded-2xl space-y-4 text-left">
@@ -392,8 +403,8 @@ const AdminDashboard = () => {
                                             <p className="text-xs text-text-muted mt-0.5">{u.email}</p>
                                           </div>
                                           <span className={`px-2 py-0.5 text-2xs rounded border font-semibold uppercase tracking-wider ${
-                                            u.isActive
-                                              ? 'bg-success/10 text-success border-success/20'
+                                            u.isActive 
+                                              ? 'bg-success/10 text-success border-success/20' 
                                               : 'bg-danger/10 text-danger border-danger/20'
                                           }`}>
                                             {u.isActive ? 'Active' : 'Suspended'}
@@ -555,8 +566,7 @@ const AdminDashboard = () => {
               </div>
             } />
 
-            <Route path="/changes" element={<ChangeRequestsView admin />} />
-
+            <Route path="/corrections" element={<CorrectionRequests admin />} />
             <Route path="/support" element={<SupportTicketsView />} />
 
             <Route path="/search" element={
@@ -566,7 +576,7 @@ const AdminDashboard = () => {
                     <Search size={28} className="text-primary-400" />
                     <h2 className="text-2xl font-semibold text-white">Search Citizen Records</h2>
                   </div>
-
+                  
                   <p className="text-text-muted mb-6">
                     Enter a Citizen ID to view their full profile details. As an Administrator, you have direct clearance to inspect all records.
                   </p>
@@ -646,7 +656,7 @@ const SupportTicketsView = () => {
         console.error('Failed to fetch support threads:', err);
       }
     };
-
+    
     fetchThreads();
     const interval = setInterval(fetchThreads, 15000);
     return () => {
@@ -661,7 +671,7 @@ const SupportTicketsView = () => {
       setActiveThreadMessages([]);
       return;
     }
-
+    
     let active = true;
     const fetchMessages = async () => {
       try {
@@ -673,7 +683,7 @@ const SupportTicketsView = () => {
         console.error('Failed to fetch messages for thread:', err);
       }
     };
-
+    
     fetchMessages();
     const interval = setInterval(fetchMessages, 8000);
     return () => {
@@ -690,10 +700,10 @@ const SupportTicketsView = () => {
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newReplyMessage.trim() || !selectedCitizenId) return;
-
+    
     const messageToSend = newReplyMessage;
     setNewReplyMessage('');
-
+    
     try {
       const res = await api.post(`/admin/support-tickets/${selectedCitizenId}`, { message: messageToSend });
       setActiveThreadMessages(prev => [...prev, res.data]);
@@ -800,8 +810,8 @@ const SupportTicketsView = () => {
                       : 'bg-danger/10 hover:bg-danger border-danger/30 text-danger hover:text-white'
                   }`}
                 >
-                  {selectedThread?.supportStatus === 'Closed'
-                    ? (lang === 'en' ? 'Reopen Ticket' : 'টিকিট পুনরায় খুলুন')
+                  {selectedThread?.supportStatus === 'Closed' 
+                    ? (lang === 'en' ? 'Reopen Ticket' : 'টিকিট পুনরায় খুলুন') 
                     : t('closeticket', 'Close Ticket')}
                 </button>
               </div>
@@ -848,8 +858,8 @@ const SupportTicketsView = () => {
                       {lang === 'en' ? 'This ticket has been marked as resolved.' : 'এই টিকিটটি সমাধান করা হয়েছে।'}
                     </p>
                     <p className="text-[10px] text-text-muted">
-                      {lang === 'en'
-                        ? 'Reopen this ticket to reply, or wait for citizen to send a new message.'
+                      {lang === 'en' 
+                        ? 'Reopen this ticket to reply, or wait for citizen to send a new message.' 
                         : 'উত্তর দিতে এই টিকিটটি পুনরায় খুলুন, অথবা নাগরিকের নতুন বার্তার জন্য অপেক্ষা করুন।'}
                     </p>
                   </div>
@@ -890,8 +900,8 @@ const SupportTicketsView = () => {
             </div>
             <h4 className="font-semibold text-white text-base">{lang === 'en' ? 'Select a conversation' : 'একটি কথোপকথন নির্বাচন করুন'}</h4>
             <p className="text-xs text-text-muted mt-1 max-w-sm">
-              {lang === 'en'
-                ? 'Choose a support ticket thread from the left pane to view message logs and communicate with the citizen.'
+              {lang === 'en' 
+                ? 'Choose a support ticket thread from the left pane to view message logs and communicate with the citizen.' 
                 : 'বার্তা দেখতে এবং নাগরিকের সাথে কথা বলতে বাম পাশ থেকে একটি সহায়তা টিকিট থ্রেড নির্বাচন করুন।'}
             </p>
           </div>

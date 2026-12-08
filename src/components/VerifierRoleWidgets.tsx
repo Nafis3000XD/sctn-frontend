@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import {
+import { 
   Users, Briefcase, DollarSign, Calculator, Activity, Heart,
   Shield, AlertTriangle, Eye
 } from 'lucide-react';
@@ -25,7 +25,7 @@ export const VerifierRoleWidgets: React.FC<VerifierRoleWidgetsProps> = ({ role, 
   const risk = getRiskStatus();
 
   // RENDER PORTALS SPECIFIC HOMEPAGE WIDGETS
-
+  
   // JOB INTERVIEWER PORTAL HOME
   if (role === 'JobInterviewer') {
     return (
@@ -72,7 +72,7 @@ export const VerifierRoleWidgets: React.FC<VerifierRoleWidgetsProps> = ({ role, 
                 </div>
                 <div className="flex items-center gap-3">
                   <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${cand.statusColor}`}>{cand.status}</span>
-                  <button
+                  <button 
                     onClick={() => navigate('/verifier/search')}
                     className="p-1.5 bg-white/5 hover:bg-primary-600 rounded-lg text-text-muted hover:text-white transition-colors cursor-pointer"
                     title="Inspect Profile"
@@ -153,27 +153,27 @@ export const VerifierRoleWidgets: React.FC<VerifierRoleWidgetsProps> = ({ role, 
             <div className="space-y-3">
               <div>
                 <label className="block mb-1 font-medium">Requested Loan Amount (৳)</label>
-                <input
-                  type="number"
-                  value={loanAmount}
+                <input 
+                  type="number" 
+                  value={loanAmount} 
                   onChange={(e) => setLoanAmount(Number(e.target.value))}
                   className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white font-mono"
                 />
               </div>
               <div>
                 <label className="block mb-1 font-medium">Monthly Income (৳)</label>
-                <input
-                  type="number"
-                  value={monthlyIncome}
+                <input 
+                  type="number" 
+                  value={monthlyIncome} 
                   onChange={(e) => setMonthlyIncome(Number(e.target.value))}
                   className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white font-mono"
                 />
               </div>
               <div>
                 <label className="block mb-1 font-medium">Existing Monthly Debt Payments (৳)</label>
-                <input
-                  type="number"
-                  value={existingDebt}
+                <input 
+                  type="number" 
+                  value={existingDebt} 
                   onChange={(e) => setExistingDebt(Number(e.target.value))}
                   className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white font-mono"
                 />
@@ -186,7 +186,7 @@ export const VerifierRoleWidgets: React.FC<VerifierRoleWidgetsProps> = ({ role, 
                 {dti}%
               </h3>
               <p className="text-xs max-w-[200px]">Includes estimated loan payment (1.5% monthly index)</p>
-
+              
               <div className={`px-4 py-1.5 border rounded-lg text-xs font-bold ${risk.color}`}>
                 {risk.label}
               </div>
@@ -274,7 +274,7 @@ export const VerifierRoleWidgets: React.FC<VerifierRoleWidgetsProps> = ({ role, 
                 </div>
                 <div className="flex items-center gap-3">
                   <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${patient.statusColor}`}>{patient.status}</span>
-                  <button
+                  <button 
                     onClick={() => navigate('/verifier/verifications')}
                     className="p-1.5 bg-white/5 hover:bg-danger-600 rounded-lg text-text-muted hover:text-white transition-colors cursor-pointer"
                     title="Evaluate Health Records"
@@ -375,7 +375,7 @@ export const VerifierRoleWidgets: React.FC<VerifierRoleWidgetsProps> = ({ role, 
             As a certified Intelligence Officer, you hold direct search permissions to examine criminal records, tax zone violations, and identity files on the SCTN network.
           </p>
           <div className="border-t border-white/5 pt-3 mt-3">
-            <button
+            <button 
               onClick={() => navigate('/verifier/search')}
               className="w-full bg-warning/20 hover:bg-warning text-warning border border-warning/30 font-semibold py-2 rounded-xl text-xs transition-colors duration-200 cursor-pointer"
             >

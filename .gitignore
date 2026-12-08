@@ -25,9 +25,11 @@ dist-ssr
 
 .vercel
 
+# Local secrets, databases and model data
 .env
 .env.*
 !.env.example
-*.pem
-*.key
-coverage/
+!deploy/.env.vm.example
+*.db*
+*.gguf
+/models/

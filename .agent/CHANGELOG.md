@@ -10,3 +10,7 @@ Append a dated entry for each durable change. Include affected areas, verificati
 
 - Root Dockerfile builds Vite and serves it with Caddy. Vercel uses a configurable HTTPS API origin for same-origin API and media routing.
 - The integration workflow includes a Docker stack smoke test. Vercel project creation is separate from this release.
+
+## 2026-12-08 VM deployment source upload
+
+- Uploaded the independent frontend component. Verified 57 backend and 32 frontend tests, both builds and frontend lint. Compose config and a native production-mode proxy, SQLite and assistant smoke test passed. The deployment was not run on a VM.

@@ -1,7 +1,6 @@
-import CorrectionAssistant from '../components/CorrectionAssistant';
-import ChangeRequestsView from '../components/ChangeRequestsView';
-import type { ChangeCategory } from '../lib/changeRequests';
-import { parseRequestedData } from '../lib/consent';
+import PrivateFileButton from '../components/PrivateFileButton';
+import CitizenAssistant from '../components/corrections/CitizenAssistant';
+import CorrectionRequests from '../components/corrections/CorrectionRequests';
 import { useEffect, useState, useCallback } from 'react';
 import Sidebar from '../components/Sidebar';
 import Navbar from '../components/Navbar';
@@ -11,6 +10,16 @@ import { Routes, Route, Navigate, useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../store/useAuthStore';
 import { useNotificationStore } from '../store/useNotificationStore';
 import { useTranslation } from '../store/useSettingsStore';
+
+const parseRequestedData = (data: string): string => {
+  try {
+    const parsed = JSON.parse(data);
+    if (Array.isArray(parsed)) return parsed.join(', ');
+    return String(parsed);
+  } catch {
+    return data;
+  }
+};
 
 const renderStatusBadge = (status: string | undefined, hasValue: boolean) => {
   if (!hasValue) {
@@ -44,7 +53,7 @@ const ConsentCard = ({ req, duration, onDurationChange, onConsent, onRevoke }: {
   onConsent: (status: 'Approved' | 'Rejected', durationMinutes?: number) => void;
   onRevoke: () => void;
 }) => (
-  <div className="bg-surface border border-white/5 p-5 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:bg-surface-hover/50 hover:border-white/10 transition-all duration-300">
+  <div className="consent-card bg-surface border border-white/5 p-5 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:bg-surface-hover/50 hover:border-white/10 transition-all duration-300">
     <div className="flex-1">
       <p className="text-white font-medium">{req.requester.role.replace(/([A-Z])/g, ' $1').trim()}</p>
       <p className="text-xs text-text-muted mt-0.5">{req.requester.email}</p>
@@ -122,25 +131,28 @@ const ConsentCard = ({ req, duration, onDurationChange, onConsent, onRevoke }: {
   </div>
 );
 
+type FineRecord = { id: string; fineReason: string; fineDate: string; fineAmount: number | null; isCleared: boolean };
+type CrimeRecord = { id: string; offense: string; caseNumber: string; severity: string; status: string; crimeDate: string; details: string | null };
+
 const CitizenDashboard = () => {
-  const { user, updateProfilePicture } = useAuthStore();
+  const { user } = useAuthStore();
   const { t, lang } = useTranslation();
   const navigate = useNavigate();
   const [profile, setProfile] = useState<any>(null);
   const [requests, setRequests] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [uploadingProfilePic, setUploadingProfilePic] = useState(false);
 
   const { readIds, markAsRead, markAllRead: storeMarkAllRead } = useNotificationStore();
   const [copiedId, setCopiedId] = useState(false);
 
   const handleCopyId = () => {
     const id = profile?.citizenId || user?.citizenProfile?.citizenId;
-    if (!id) return;
-    navigator.clipboard.writeText(id);
-    setCopiedId(true);
-    setTimeout(() => setCopiedId(false), 2000);
+    if (!id || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(id).then(() => {
+      setCopiedId(true);
+      window.setTimeout(() => setCopiedId(false), 2000);
+    }).catch(() => setCopiedId(false));
   };
 
   const markAllRead = () => {
@@ -148,8 +160,8 @@ const CitizenDashboard = () => {
     storeMarkAllRead(allIds);
   };
 
-  // Profile Form States
-  const [profileTab, setProfileTab] = useState<'basic' | 'identity' | 'education' | 'financial' | 'medical' | 'crime'>('basic');
+  const [profileTab, setProfileTab] = useState<'basic' | 'identity' | 'education' | 'financial'>('basic');
+
   const [openAccordions, setOpenAccordions] = useState<Record<string, boolean>>({
     nid: true,
     passport: false,
@@ -161,19 +173,10 @@ const CitizenDashboard = () => {
     farmerCard: false
   });
 
-  const fineLogs: any[] = profile?.crimeInfo?.fineLogs ?? [];
-  const crimeLogs: any[] = profile?.crimeInfo?.crimeLogs ?? [];
-
   // Support Chat Portal States
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [correctionRevision, setCorrectionRevision] = useState(0);
   const [supportOpen, setSupportOpen] = useState(false);
-  const [chatTab, setChatTab] = useState<'assistant' | 'support'>('assistant');
-  const [assistantCategory, setAssistantCategory] = useState<ChangeCategory>();
-
-  function openCorrectionAssistant(category?: ChangeCategory) {
-    setAssistantCategory(category);
-    setChatTab('assistant');
-    setSupportOpen(true);
-  }
   const [supportMessages, setSupportMessages] = useState<any[]>([]);
   const [newSupportMessage, setNewSupportMessage] = useState('');
   const [supportUnread, setSupportUnread] = useState(false);
@@ -186,6 +189,9 @@ const CitizenDashboard = () => {
 
   // Hospital Visit Log States
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  useEffect(() => () => {
+    if (previewImage) URL.revokeObjectURL(previewImage);
+  }, [previewImage]);
 
   const fetchData = async () => {
     try {
@@ -244,7 +250,7 @@ const CitizenDashboard = () => {
     if (!newSupportMessage.trim()) return;
     try {
       const res = await api.post('/citizen/support-messages', { message: newSupportMessage });
-      setSupportMessages([...supportMessages, res.data]);
+      setSupportMessages(messages => [...messages, res.data]);
       setNewSupportMessage('');
 
       setProfile((prev: any) => prev ? {
@@ -281,6 +287,7 @@ const CitizenDashboard = () => {
 
   useEffect(() => {
     const interval = setInterval(async () => {
+      if (document.hidden) return;
       try {
         const [requestsRes, alertsRes] = await Promise.all([
           api.get('/consent/requests'),
@@ -292,18 +299,21 @@ const CitizenDashboard = () => {
       } catch (e) {
         console.error('Failed to poll updates', e);
       }
-    }, 10000);
+    }, supportOpen ? 10000 : 30000);
     return () => clearInterval(interval);
-  }, [supportOpen, supportMessages.length, fetchSupportMessages]);
+  }, [supportOpen, fetchSupportMessages]);
+
+  const fineLogs: FineRecord[] = profile?.crimeInfo?.fineLogs ?? [];
+  const crimeLogs: CrimeRecord[] = profile?.crimeInfo?.crimeLogs ?? [];
 
   const [selectedDurations, setSelectedDurations] = useState<Record<string, number>>({});
 
   const handleConsent = async (requestId: string, status: string, customDuration?: number) => {
     try {
-      await api.post('/consent/respond', {
-        requestId,
-        status,
-        durationMinutes: status === 'Approved' ? (customDuration || 60) : undefined
+      await api.post('/consent/respond', { 
+        requestId, 
+        status, 
+        durationMinutes: status === 'Approved' ? (customDuration || 60) : undefined 
       });
       await fetchData();
     } catch (err: any) {
@@ -320,37 +330,7 @@ const CitizenDashboard = () => {
     }
   };
 
-  const handleProfilePicUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
-      alert('Please select a valid image file (PNG, JPG, WEBP).');
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      alert('Image file size must be 2MB or smaller.');
-      return;
-    }
-
-    const formData = new FormData();
-    formData.append('profilePic', file);
-
-    setUploadingProfilePic(true);
-    try {
-      const response = await api.post('/auth/profile-picture', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
-      updateProfilePicture(response.data.profilePicture);
-      await fetchData();
-    } catch (err: any) {
-      const errMsg = err.response?.data?.message || 'Failed to upload profile picture';
-      alert(errMsg);
-    } finally {
-      setUploadingProfilePic(false);
-    }
-  };
-
+  // Document Upload Handler
   const handleUploadDocument = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!docFile) {
@@ -385,9 +365,7 @@ const CitizenDashboard = () => {
     <div className="space-y-6 animate-fade-in text-left">
       <div className="flex justify-between items-center">
         <h3 className="text-xl font-semibold text-white">{lang === 'en' ? 'Medical & Health Profile' : 'চিকিৎসা ও স্বাস্থ্য প্রোফাইল'}</h3>
-        <button type="button" onClick={() => openCorrectionAssistant('MEDICAL')} className="px-4 py-2 bg-primary-600/20 hover:bg-primary-500 text-primary-400 hover:text-white border border-primary-500/30 rounded-xl text-sm font-medium transition-all cursor-pointer">
-          {t('requestcorrection', 'Request correction')}
-        </button>
+
       </div>
 
       <div className="space-y-8">
@@ -447,7 +425,7 @@ const CitizenDashboard = () => {
           <h4 className="text-lg font-semibold text-white">{t('hospitalvisitlogs', 'Hospital Visit Logs')}</h4>
         </div>
 
-        {/* Timeline View of Visit Logs */}
+{/* Timeline View of Visit Logs */}
         <div className="space-y-4">
           {!profile?.medicalInfo?.visitLogs || profile.medicalInfo.visitLogs.length === 0 ? (
             <div className="text-center py-8 text-text-muted bg-surface/20 border border-white/5 rounded-2xl">
@@ -482,23 +460,17 @@ const CitizenDashboard = () => {
                       )}
                       <div className="flex gap-3 mt-2">
                         {log.prescriptionPic && (
-                          <button
-                            type="button"
-                            onClick={() => setPreviewImage(`${API_ORIGIN}${log.prescriptionPic}`)}
+                          <PrivateFileButton path={`/documents/visits/${log.id}/image`} onPreview={setPreviewImage}
                             className="text-xs text-primary-400 hover:text-primary-300 font-medium inline-flex items-center gap-1 hover:underline cursor-pointer bg-transparent border-0 p-0"
                           >
                             👁️ {t('viewprescription', 'View Prescription')}
-                          </button>
+                          </PrivateFileButton>
                         )}
                         {log.prescriptionPdf && (
-                          <a
-                            href={`${API_ORIGIN}${log.prescriptionPdf}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-xs text-primary-400 hover:text-primary-300 font-medium inline-flex items-center gap-1 hover:underline"
+                          <PrivateFileButton path={`/documents/visits/${log.id}/document`} className="text-xs text-primary-400 hover:text-primary-300 font-medium inline-flex items-center gap-1 hover:underline"
                           >
                             📄 {lang === 'en' ? 'Download/View PDF' : 'PDF ডাউনলোড/দেখুন'}
-                          </a>
+                          </PrivateFileButton>
                         )}
                       </div>
                     </div>
@@ -517,9 +489,7 @@ const CitizenDashboard = () => {
     <div className="space-y-6 animate-fade-in text-left">
       <div className="flex justify-between items-center">
         <h3 className="text-xl font-semibold text-white">{lang === 'en' ? 'Background & Crime Records' : 'পৃষ্ঠভূমি ও অপরাধের রেকর্ড'}</h3>
-        <button type="button" onClick={() => openCorrectionAssistant('CRIME')} className="px-4 py-2 bg-primary-600/20 hover:bg-primary-500 text-primary-400 hover:text-white border border-primary-500/30 rounded-xl text-sm font-medium transition-all cursor-pointer">
-          {t('requestcorrection', 'Request correction')}
-        </button>
+
       </div>
 
       <div className="space-y-8">
@@ -536,8 +506,8 @@ const CitizenDashboard = () => {
               <div className="bg-surface/50 border border-white/5 rounded-xl p-4">
                 <p className="text-[10px] text-text-muted uppercase tracking-wider font-semibold mb-1">{lang === 'en' ? 'Has Criminal Record' : 'অপরাধের রেকর্ড আছে কি না'}</p>
                 <p className={`font-semibold text-sm ${profile?.crimeInfo?.hasCriminalRecord ? 'text-danger' : 'text-success'}`}>
-                  {profile?.crimeInfo?.hasCriminalRecord
-                    ? (lang === 'en' ? 'Yes, Record Found' : 'হ্যাঁ, রেকর্ড পাওয়া গেছে')
+                  {profile?.crimeInfo?.hasCriminalRecord 
+                    ? (lang === 'en' ? 'Yes, Record Found' : 'হ্যাঁ, রেকর্ড পাওয়া গেছে') 
                     : (lang === 'en' ? 'No Criminal Record' : 'কোনো অপরাধের রেকর্ড নেই')}
                 </p>
               </div>
@@ -600,7 +570,7 @@ const CitizenDashboard = () => {
                     <tr key={fine.id} className="border-b border-white/5 hover:bg-white/2 transition-colors">
                       <td className="px-6 py-4 text-sm text-white font-medium">{fine.fineReason}</td>
                       <td className="px-6 py-4 text-sm text-text-muted">{new Date(fine.fineDate).toLocaleDateString()}</td>
-                      <td className="px-6 py-4 text-sm text-white font-medium">{fine.fineAmount ? `${fine.fineAmount.toLocaleString()}` : '-'}</td>
+                      <td className="px-6 py-4 text-sm text-white font-medium">{fine.fineAmount != null ? `${fine.fineAmount.toLocaleString()}` : '-'}</td>
                       <td className="px-6 py-4 text-sm">
                         <span className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded-full font-medium ${
                           fine.isCleared
@@ -679,21 +649,11 @@ const CitizenDashboard = () => {
 
   const pendingCount = requests.filter(r => r.status === 'Pending').length;
   const approvedCount = requests.filter(r => r.status === 'Approved').length;
-  const latestApproval = notifications.find(notification => typeof notification.id === 'string'
-    && notification.id.startsWith('change-review-') && notification.title === 'Profile change approved')?.id;
-  useEffect(() => {
-    if (!latestApproval) return;
-    const controller = new AbortController();
-    void api.get('/citizen/profile', { signal: controller.signal }).then(({ data }) => {
-      if (!controller.signal.aborted) setProfile(data);
-    }).catch(() => undefined);
-    return () => controller.abort();
-  }, [latestApproval]);
 
   const links = [
     { name: 'Dashboard', path: '/citizen', icon: <Home size={20} /> },
     { name: 'Profile', path: '/citizen/profile', icon: <User size={20} /> },
-    { name: 'Change Requests', path: '/citizen/changes', icon: <FileText size={20} /> },
+    { name: 'My Correction Requests', path: '/citizen/corrections', icon: <Clock size={20} /> },
     { name: 'Documents', path: '/citizen/documents', icon: <FileText size={20} /> },
     { name: 'Permissions', path: '/citizen/permissions', icon: <Shield size={20} /> },
     { name: 'Medical Info', path: '/citizen/medical', icon: <Activity size={20} /> },
@@ -724,26 +684,26 @@ const CitizenDashboard = () => {
     <div className="min-h-screen bg-background flex">
       <Sidebar links={links} />
 
-      <div className="flex-1 ml-64 relative overflow-y-auto h-screen">
-        <div className="absolute top-0 right-0 w-[500px] h-[500px] rounded-full bg-primary-600/10 blur-[120px] pointer-events-none" />
+      <div className="citizen-workspace min-w-0 flex-1 ml-14 lg:ml-64 relative overflow-y-auto overflow-x-hidden h-dvh">
+        <div className="absolute top-0 right-0 hidden md:block w-[min(420px,100%)] h-[340px] rounded-full bg-primary-600/10 blur-[120px] pointer-events-none" />
 
-        <Navbar title="Citizen Vault" />
+        <Navbar title="Citizen Vault" notifications={notifications} />
 
-        <div className="p-8 relative z-10">
+        <div className="p-3 pb-24 sm:p-6 sm:pb-24 lg:p-8 lg:pb-24 relative z-10">
           <Routes>
             <Route path="/" element={
               <div className="space-y-8 animate-in">
-                <div className="glass-card rounded-3xl p-8 relative overflow-hidden bg-gradient-to-r from-primary-950/40 via-surface/40 to-transparent border border-white/10 shadow-2xl">
-                  <div className="absolute top-0 right-0 w-80 h-80 bg-gradient-to-br from-accent/20 to-primary-500/10 rounded-full blur-[80px] pointer-events-none" />
-                  <h1 className="text-4xl font-extrabold text-white mb-2 relative tracking-tight font-display">
+                <div className="citizen-welcome glass-card rounded-2xl p-4 sm:p-8 relative overflow-hidden bg-gradient-to-r from-primary-950/40 via-surface/40 to-transparent border border-white/10 shadow-2xl">
+                  <div className="absolute top-0 right-0 hidden md:block w-64 h-64 bg-gradient-to-br from-accent/20 to-primary-500/10 rounded-full blur-[80px] pointer-events-none" />
+                  <h1 className="text-2xl sm:text-4xl font-extrabold text-white mb-2 relative tracking-tight font-display">
                     {t('welcome', 'Welcome')}, {profile?.fullName || user?.citizenProfile?.fullName || 'Citizen'}
                   </h1>
                   <p className="text-sm text-text-muted mt-1 leading-relaxed relative max-w-2xl">
-                    Access and manage your digital credentials, verify policy rules securely using zero-knowledge proofs, and grant permissions.
+                    View your records, track corrections, and manage who can access your information.
                   </p>
                   <div className="text-text-muted relative flex items-center flex-wrap gap-2 text-sm mt-5">
                     <span className="font-semibold">{t('citizenid', 'Citizen ID')}:</span>
-                    <button
+                    <button 
                       onClick={handleCopyId}
                       title="Click to copy Citizen ID"
                       className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-mono font-bold bg-accent/10 hover:bg-accent/20 text-accent border border-accent/25 shadow-inner cursor-pointer transition-all active:scale-95 group/btn"
@@ -756,16 +716,16 @@ const CitizenDashboard = () => {
                   </div>
                 </div>
 
-                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                  <Link to="/citizen/profile" className="glass-card rounded-2xl p-6 flex flex-col items-center justify-center hover-glow cursor-pointer text-center group border border-white/5">
+                 <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-5">
+                  <Link to="/citizen/profile" className="glass-card rounded-2xl p-2.5 sm:p-6 flex flex-col items-center justify-center hover-glow cursor-pointer text-center group border border-white/5">
                     <div className="p-3 bg-success/10 text-success rounded-2xl border border-success/20 mb-3 group-hover:scale-110 transition-transform">
                       <Shield size={32} />
                     </div>
                     <h3 className="text-base font-bold text-white">{t('truststatus', 'Trust Status')}</h3>
-                    <p className="text-success text-sm mt-1 font-semibold">{t('verified', 'Verified')}</p>
+                    <p className="text-sm mt-1 font-semibold text-text-muted">{profile?.identityInfo?.nidStatus === 'Verified' ? t('verified', 'Verified') : (lang === 'en' ? 'Unverified' : 'যাচাই হয়নি')}</p>
                   </Link>
 
-                  <Link to="/citizen/documents" className="glass-card rounded-2xl p-6 flex flex-col items-center justify-center hover-glow cursor-pointer text-center group border border-white/5">
+                  <Link to="/citizen/documents" className="glass-card rounded-2xl p-2.5 sm:p-6 flex flex-col items-center justify-center hover-glow cursor-pointer text-center group border border-white/5">
                     <div className="p-3 bg-primary-500/10 text-primary-400 rounded-2xl border border-primary-500/20 mb-3 group-hover:scale-110 transition-transform">
                       <FileText size={32} />
                     </div>
@@ -773,7 +733,7 @@ const CitizenDashboard = () => {
                     <p className="text-primary-400 text-sm mt-1 font-semibold">{profile?.documents?.length || 0} {lang === 'en' ? 'Uploaded' : 'আপলোডকৃত'}</p>
                   </Link>
 
-                  <Link to="/citizen/permissions" className="glass-card rounded-2xl p-6 flex flex-col items-center justify-center hover-glow cursor-pointer text-center group border border-white/5">
+                  <Link to="/citizen/permissions" className="glass-card rounded-2xl p-2.5 sm:p-6 flex flex-col items-center justify-center hover-glow cursor-pointer text-center group border border-white/5">
                     <div className="p-3 bg-warning/10 text-warning rounded-2xl border border-warning/20 mb-3 group-hover:scale-110 transition-transform">
                       <Clock size={32} />
                     </div>
@@ -781,7 +741,7 @@ const CitizenDashboard = () => {
                     <p className="text-warning text-sm mt-1 font-semibold">{pendingCount} {lang === 'en' ? 'Requests' : 'অনুরোধ'}</p>
                   </Link>
 
-                  <Link to="/citizen/permissions" className="glass-card rounded-2xl p-6 flex flex-col items-center justify-center hover-glow cursor-pointer text-center group border border-white/5">
+                  <Link to="/citizen/permissions" className="glass-card rounded-2xl p-2.5 sm:p-6 flex flex-col items-center justify-center hover-glow cursor-pointer text-center group border border-white/5">
                     <div className="p-3 bg-accent/10 text-accent rounded-2xl border border-accent/20 mb-3 group-hover:scale-110 transition-transform">
                       <CheckCircle size={32} />
                     </div>
@@ -790,7 +750,7 @@ const CitizenDashboard = () => {
                   </Link>
                 </div>
 
-                <div className="glass-card rounded-2xl p-8">
+                <div className="glass-card rounded-2xl p-3.5 sm:p-8">
                   <h2 className="text-2xl font-semibold text-white mb-6">{t('recentconsentrequests', 'Recent Consent Requests')}</h2>
 
                   {requests.length === 0 ? (
@@ -806,7 +766,7 @@ const CitizenDashboard = () => {
                 </div>
 
                 {/* Privacy Guard Policy Panel */}
-                <div className="glass-card rounded-2xl p-8">
+                <div className="glass-card rounded-2xl p-3.5 sm:p-8">
                   <div className="flex items-center gap-3 mb-4">
                     <Shield size={28} className="text-primary-400 animate-pulse" />
                     <h2 className="text-2xl font-semibold text-white">Privacy Guard & Role Access Policy</h2>
@@ -864,24 +824,27 @@ const CitizenDashboard = () => {
 
             <Route path="/profile" element={
               <div className="animate-in">
-                <div className="glass-card rounded-2xl p-8">
-                  <h2 className="text-2xl font-semibold text-white mb-6">{t('myprofile', 'My Profile')}</h2>
+                <div className="glass-card rounded-2xl p-3.5 sm:p-8">
+                  <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="text-2xl font-semibold text-white">{t('myprofile', 'My Profile')}</h2>
+                    <button type="button" className="correction-button text-sm" onClick={() => { setSupportOpen(false); setAssistantOpen(true); }}>
+                      {lang === 'en' ? 'Request a correction' : 'সংশোধনের অনুরোধ করুন'}
+                    </button>
+                  </div>
 
                   {/* Tabs */}
                   <div className="flex border-b border-white/10 mb-8 overflow-x-auto select-none">
-                    {[
+                    {([
                       { id: 'basic', label: t('personalinfo', 'Personal Info') },
                       { id: 'identity', label: t('identityinfo', 'Identity Info') },
                       { id: 'education', label: t('educationinfo', 'Education Info') },
                       { id: 'financial', label: t('financialinfo', 'Financial Info') }
-                    ].map(tab => (
+                    ] as const).map(tab => (
                       <button
                         key={tab.id}
-                        onClick={() => {
-                          setProfileTab(tab.id as 'basic' | 'identity' | 'education' | 'financial' | 'medical' | 'crime');
-
-                        }}
-                        className={`py-3 px-6 font-medium text-sm transition-all duration-200 border-b-2 shrink-0 ${
+                        onClick={() => setProfileTab(tab.id)}
+                        aria-pressed={profileTab === tab.id}
+                        className={`py-3 px-3 sm:px-6 font-medium text-sm transition-all duration-200 border-b-2 shrink-0 ${
                           profileTab === tab.id
                             ? 'border-primary-500 text-primary-400'
                             : 'border-transparent text-text-muted hover:text-white'
@@ -902,44 +865,23 @@ const CitizenDashboard = () => {
                             <div className="relative group shrink-0">
                               <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-primary-500/30 shadow-lg relative bg-surface-hover/30 flex items-center justify-center">
                                 {user?.profilePicture ? (
-                                  <img
-                                    src={user.profilePicture.startsWith('/uploads') ? `${API_ORIGIN}${user.profilePicture}` : user.profilePicture}
-                                    alt="Profile Avatar"
+                                  <img 
+                                    src={user.profilePicture.startsWith('/uploads') ? `${API_ORIGIN}${user.profilePicture}` : user.profilePicture} 
+                                    alt="Profile Avatar" 
                                     className="w-full h-full object-cover"
                                   />
                                 ) : (
                                   <User size={48} className="text-primary-400" />
                                 )}
-                                {uploadingProfilePic && (
-                                  <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                                    <div className="w-5 h-5 border-2 border-primary-400 border-t-transparent rounded-full animate-spin" />
-                                  </div>
-                                )}
+
                               </div>
 
-                              <label className="absolute bottom-0 right-0 p-1.5 bg-primary-600 hover:bg-primary-500 text-white rounded-full cursor-pointer shadow-lg hover:scale-105 transition-all">
-                                <Upload size={14} />
-                                <input
-                                  type="file"
-                                  accept="image/*"
-                                  onChange={handleProfilePicUpload}
-                                  className="hidden"
-                                  disabled={uploadingProfilePic}
-                                />
-                              </label>
                             </div>
                             <div className="text-center sm:text-left">
                               <h2 className="text-xl font-bold text-white">{profile.fullName}</h2>
                               <p className="text-xs text-text-muted mt-1">National ID: <span className="text-primary-400 font-mono">{profile.citizenId}</span></p>
                               <p className="text-[10px] text-text-muted mt-1 uppercase tracking-wider bg-white/5 border border-white/10 px-2.5 py-0.5 rounded inline-block font-medium">Citizen Account</p>
                             </div>
-                          </div>
-
-                          <div className="flex flex-wrap justify-end gap-3">
-                            <button type="button" onClick={() => openCorrectionAssistant('PERSONAL')} className="px-4 py-2 bg-primary-600/20 hover:bg-primary-500 text-primary-400 hover:text-white border border-primary-500/30 rounded-xl text-sm font-medium transition-all cursor-pointer">
-                              {t('requestcorrection', 'Request correction')}
-                            </button>
-
                           </div>
 
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -977,9 +919,7 @@ const CitizenDashboard = () => {
                         <div className="space-y-6">
                           <div className="flex justify-between items-center">
                             <h3 className="text-xl font-semibold text-white">Identity Details Wallet</h3>
-                            <button type="button" onClick={() => openCorrectionAssistant('IDENTITY')} className="px-4 py-2 bg-primary-600/20 hover:bg-primary-500 text-primary-400 hover:text-white border border-primary-500/30 rounded-xl text-sm font-medium transition-all cursor-pointer">
-                              {t('requestcorrection', 'Request correction')}
-                            </button>
+
                           </div>
 
                           <div className="space-y-4">
@@ -990,7 +930,7 @@ const CitizenDashboard = () => {
                                 onClick={() => setOpenAccordions({ ...openAccordions, nid: !openAccordions.nid })}
                                 className="w-full flex items-center justify-between p-5 hover:bg-white/5 text-left transition-all"
                               >
-                                <div className="flex items-center gap-3">
+                                <div className="flex min-w-0 flex-wrap items-center gap-2">
                                   <span className="text-xl">🪪</span>
                                   <span className="text-base font-semibold text-white">National ID (NID)</span>
                                   {renderStatusBadge(profile.identityInfo?.nidStatus, !!profile.identityInfo?.nid)}
@@ -1254,9 +1194,7 @@ const CitizenDashboard = () => {
                         <div className="space-y-6">
                           <div className="flex justify-between items-center">
                             <h3 className="text-xl font-semibold text-white">Academic Qualifications</h3>
-                            <button type="button" onClick={() => openCorrectionAssistant('EDUCATION')} className="px-4 py-2 bg-primary-600/20 hover:bg-primary-500 text-primary-400 hover:text-white border border-primary-500/30 rounded-xl text-sm font-medium transition-all cursor-pointer">
-                              {t('requestcorrection', 'Request correction')}
-                            </button>
+
                           </div>
 
                           <div className="space-y-8">
@@ -1351,9 +1289,7 @@ const CitizenDashboard = () => {
                         <div className="space-y-6">
                           <div className="flex justify-between items-center">
                             <h3 className="text-xl font-semibold text-white">Financial & Wealth Portfolio</h3>
-                            <button type="button" onClick={() => openCorrectionAssistant('FINANCIAL')} className="px-4 py-2 bg-primary-600/20 hover:bg-primary-500 text-primary-400 hover:text-white border border-primary-500/30 rounded-xl text-sm font-medium transition-all cursor-pointer">
-                              {t('requestcorrection', 'Request correction')}
-                            </button>
+
                           </div>
 
                           <div className="space-y-8">
@@ -1391,8 +1327,8 @@ const CitizenDashboard = () => {
                                 <div className="flex items-center gap-2">
                                   {/* Verification Badge */}
                                   <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs rounded-full font-medium ${
-                                    profile.financialInfo?.incomeVerificationBadge === 'Verified via Bank Statement'
-                                      ? 'bg-success/10 text-success border border-success/20 shadow-[0_0_8px_rgba(34,197,94,0.15)]'
+                                    profile.financialInfo?.incomeVerificationBadge === 'Verified via Bank Statement' 
+                                      ? 'bg-success/10 text-success border border-success/20 shadow-[0_0_8px_rgba(34,197,94,0.15)]' 
                                       : 'bg-white/5 text-text-muted border border-white/10'
                                   }`}>
                                     {profile.financialInfo?.incomeVerificationBadge === 'Verified via Bank Statement' ? '✓ Verified via Bank Statement' : '- Self-Declared'}
@@ -1501,12 +1437,10 @@ const CitizenDashboard = () => {
               </div>
             } />
 
-            <Route path="/changes" element={<ChangeRequestsView openAssistant={() => openCorrectionAssistant()} />} />
-
             <Route path="/documents" element={
               <div className="animate-in space-y-6">
                 {/* Documents Header */}
-                <div className="glass-card rounded-2xl p-8 border border-white/5">
+                <div className="glass-card rounded-2xl p-3.5 sm:p-8 border border-white/5">
                   <div className="flex items-center justify-between mb-2">
                     <h2 className="text-3xl font-bold bg-gradient-to-r from-primary-400 to-primary-600 bg-clip-text text-transparent">My Documents</h2>
                   </div>
@@ -1556,23 +1490,14 @@ const CitizenDashboard = () => {
                             <p className="text-text-muted text-xs">{new Date(doc.uploadDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</p>
                           </div>
                           <div className="flex gap-2 pt-4 border-t border-white/10">
-                            <a
-                              href={doc.fileUrl.startsWith('/uploads') ? `${API_ORIGIN}${doc.fileUrl}` : doc.fileUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 bg-primary-500/10 hover:bg-primary-500/20 text-primary-400 hover:text-primary-300 rounded-lg text-sm font-medium transition-all"
-                              title="View Document"
-                            >
-                              <Eye size={14} /> View
-                            </a>
-                            <a
-                              href={doc.fileUrl.startsWith('/uploads') ? `${API_ORIGIN}${doc.fileUrl}` : doc.fileUrl}
-                              download
-                              className="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 bg-success/10 hover:bg-success/20 text-success hover:text-success/90 rounded-lg text-sm font-medium transition-all"
+                            <PrivateFileButton path={`/documents/${doc.id}/file`} previewInTab
+                              className="inline-flex items-center gap-2 rounded-lg bg-primary-500/10 px-3 py-2 text-sm font-medium text-primary-400"
+                              title="View document"><Eye size={14} /> View</PrivateFileButton>
+                            <PrivateFileButton path={`/documents/${doc.id}/file`} className="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 bg-success/10 hover:bg-success/20 text-success hover:text-success/90 rounded-lg text-sm font-medium transition-all"
                               title="Download Document"
                             >
                               <ChevronDown size={14} /> Download
-                            </a>
+                            </PrivateFileButton>
                           </div>
                         </div>
                       );
@@ -1587,7 +1512,7 @@ const CitizenDashboard = () => {
                   )}
 
                   {/* Upload Form */}
-                  <form onSubmit={handleUploadDocument} className="glass-card rounded-2xl p-8 border border-white/5 space-y-6">
+                  <form onSubmit={handleUploadDocument} className="glass-card rounded-2xl p-3.5 sm:p-8 border border-white/5 space-y-6">
                     <div>
                       <h3 className="text-2xl font-bold text-white mb-2">Upload New Document</h3>
                       <p className="text-text-muted text-sm">Add documents to your profile for verification</p>
@@ -1656,7 +1581,7 @@ const CitizenDashboard = () => {
 
             <Route path="/permissions" element={
               <div className="animate-in">
-                <div className="glass-card rounded-2xl p-8">
+                <div className="glass-card rounded-2xl p-3.5 sm:p-8">
                   <h2 className="text-2xl font-semibold text-white mb-6">All Consent Requests</h2>
                   {requests.length === 0 ? (
                     <div className="text-center py-8 text-text-muted">
@@ -1674,7 +1599,7 @@ const CitizenDashboard = () => {
 
             <Route path="/medical" element={
               <div className="animate-in">
-                <div className="glass-card rounded-2xl p-8">
+                <div className="glass-card rounded-2xl p-3.5 sm:p-8">
 
                   {profile ? renderMedicalInfo() : <p className="text-text-muted">Loading profile...</p>}
                 </div>
@@ -1683,7 +1608,7 @@ const CitizenDashboard = () => {
 
             <Route path="/crime" element={
               <div className="animate-in">
-                <div className="glass-card rounded-2xl p-8">
+                <div className="glass-card rounded-2xl p-3.5 sm:p-8">
 
                   {profile ? renderCrimeInfo() : <p className="text-text-muted">Loading profile...</p>}
                 </div>
@@ -1692,11 +1617,11 @@ const CitizenDashboard = () => {
 
             <Route path="/notifications" element={
               <div className="animate-in">
-                <div className="glass-card rounded-2xl p-8">
+                <div className="glass-card rounded-2xl p-3.5 sm:p-8">
                   <div className="flex items-center justify-between mb-6">
                     <h2 className="text-2xl font-semibold text-white font-display">Notifications</h2>
                     {notifications.filter(n => !readIds.includes(n.id)).length > 0 && (
-                      <button
+                      <button 
                         onClick={markAllRead}
                         className="px-4 py-2 bg-primary-500/10 text-primary-400 hover:bg-primary-500/20 border border-primary-500/25 rounded-xl transition-all duration-200 text-sm font-medium"
                       >
@@ -1716,15 +1641,15 @@ const CitizenDashboard = () => {
                       {notifications.map((n) => {
                         const isRead = readIds.includes(n.id);
                         return (
-                          <div
+                          <div 
                             key={n.id}
                             onClick={() => {
                               markAsRead(n.id);
                               navigate(n.link);
                             }}
                             className={`p-5 rounded-2xl border transition-all duration-300 cursor-pointer flex gap-4 items-start relative overflow-hidden group ${
-                              isRead
-                                ? 'bg-surface/30 border-white/5 hover:bg-surface/50'
+                              isRead 
+                                ? 'bg-surface/30 border-white/5 hover:bg-surface/50' 
                                 : 'bg-surface border-primary-500/20 shadow-md shadow-primary-950/20 hover:border-primary-500/30'
                             }`}
                           >
@@ -1753,7 +1678,7 @@ const CitizenDashboard = () => {
                                 {n.description}
                               </p>
                               {!isRead && (
-                                <button
+                                <button 
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     markAsRead(n.id);
@@ -1773,31 +1698,44 @@ const CitizenDashboard = () => {
               </div>
             } />
 
+            <Route path="/corrections" element={<CorrectionRequests admin={false} revision={correctionRevision} onStart={() => { setSupportOpen(false); setAssistantOpen(true); }} />} />
             <Route path="*" element={<Navigate to="/citizen" replace />} />
           </Routes>
         </div>
       </div>
 
+      <CitizenAssistant requested={assistantOpen} onSubmitted={() => setCorrectionRevision(value => value + 1)}
+        onOpen={open => { if (open) setSupportOpen(false); setAssistantOpen(open); }}
+        onSupport={() => { setAssistantOpen(false); setSupportOpen(true); }} />
+
       {/* Floating Support Widget */}
-      <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end">
+      <div className="fixed bottom-4 right-4 z-50 flex sm:bottom-6 sm:right-6 flex-col items-end">
         {/* Support Chat Box */}
         {supportOpen && (
-          <div className="w-96 max-w-[calc(100vw-2rem)] h-[min(620px,calc(100dvh-8rem))] bg-surface border border-white/10 rounded-2xl flex flex-col shadow-2xl backdrop-blur-xl mb-4 animate-slide-up overflow-hidden">
-            <div className="flex items-center justify-between border-b border-white/10 bg-surface-hover/50 px-4 py-3">
-              <h4 className="font-semibold text-text">Citizen Chat</h4>
-              <button type="button" aria-label="Close citizen chat" onClick={() => setSupportOpen(false)} className="px-2 text-xl text-text-muted hover:text-text">×</button>
-            </div>
-            <div className="flex gap-1 border-b border-white/10 px-3 pt-2" aria-label="Chat mode">
-              <button type="button" aria-pressed={chatTab === 'assistant'} onClick={() => setChatTab('assistant')} className={chatTab === 'assistant' ? 'border-b-2 border-primary-500 px-3 pb-2 text-sm text-primary-400' : 'px-3 pb-2 text-sm text-text-muted'}>AI Assistant</button>
-              <button type="button" aria-pressed={chatTab === 'support'} onClick={() => setChatTab('support')} className={chatTab === 'support' ? 'border-b-2 border-primary-500 px-3 pb-2 text-sm text-primary-400' : 'px-3 pb-2 text-sm text-text-muted'}>Support</button>
-            </div>
-            {chatTab === 'assistant' && user ? (
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                <CorrectionAssistant key={assistantCategory ?? 'general'} userId={user.id} profile={profile ?? {}} initialCategory={assistantCategory} onClose={() => setSupportOpen(false)} />
+          <div className="w-96 max-w-[calc(100vw-2rem)] h-[min(30rem,calc(100dvh-6rem))] bg-slate-900/95 border border-white/10 rounded-2xl flex flex-col shadow-2xl backdrop-blur-xl mb-4 animate-slide-up overflow-hidden">
+            {/* Header */}
+            <div className="bg-slate-800/80 px-4 py-3 border-b border-white/5 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className={`w-2.5 h-2.5 rounded-full ${profile?.user?.supportStatus === 'Closed' ? 'bg-danger' : 'bg-success animate-pulse'}`} />
+                <div>
+                  <h4 className="font-semibold text-white text-sm">{t('citizenSupportPortal', 'Citizen Support Portal')}</h4>
+                  <p className="text-[10px] text-text-muted">
+                    {profile?.user?.supportStatus === 'Closed' 
+                      ? t('ticketclosed', 'Ticket Closed') 
+                      : `${t('chattingAs', 'Chatting as')} ${profile?.fullName || 'Md Robiul'}`}
+                  </p>
+                </div>
               </div>
-            ) : <>
+              <button 
+                onClick={() => setSupportOpen(false)}
+                className="text-text-muted hover:text-white transition-colors text-lg"
+              >
+                ×
+              </button>
+            </div>
+
             {/* Message List */}
-            <div
+            <div 
               id="support-chat-messages"
               className="flex-1 p-4 overflow-y-auto space-y-3 flex flex-col scrollbar-thin"
             >
@@ -1811,13 +1749,13 @@ const CitizenDashboard = () => {
                 supportMessages.map((msg) => {
                   const isAdmin = msg.sender.role === 'Admin';
                   return (
-                    <div
-                      key={msg.id}
+                    <div 
+                      key={msg.id} 
                       className={`flex flex-col max-w-[80%] ${isAdmin ? 'self-start items-start' : 'self-end items-end'}`}
                     >
                       <div className={`px-3 py-2 rounded-2xl text-xs ${
-                        isAdmin
-                          ? 'bg-white/5 text-white rounded-tl-none border border-white/5'
+                        isAdmin 
+                          ? 'bg-white/5 text-white rounded-tl-none border border-white/5' 
                           : 'bg-primary-600 text-white rounded-tr-none'
                       }`}>
                         {msg.message}
@@ -1839,8 +1777,8 @@ const CitizenDashboard = () => {
             )}
 
             {/* Input Form */}
-            <form
-              onSubmit={handleSendSupportMessage}
+            <form 
+              onSubmit={handleSendSupportMessage} 
               className="p-3 bg-slate-950/40 border-t border-white/5 flex gap-2"
             >
               <input
@@ -1857,16 +1795,13 @@ const CitizenDashboard = () => {
                 {t('send', 'Send')}
               </button>
             </form>
-            </>}
           </div>
         )}
 
         {/* Floating Bubble Button */}
         <button
-          type="button"
-          aria-label={supportOpen ? "Close citizen chat" : "Open citizen chat"}
-          aria-expanded={supportOpen}
-          onClick={() => supportOpen ? setSupportOpen(false) : openCorrectionAssistant()}
+          aria-label={supportOpen ? 'Close citizen support' : 'Open citizen support'}
+          onClick={() => { setAssistantOpen(false); setSupportOpen(!supportOpen); }}
           className="w-14 h-14 bg-gradient-to-r from-primary-600 to-primary-500 hover:from-primary-500 hover:to-primary-400 text-white rounded-full flex items-center justify-center shadow-lg hover:scale-105 transition-all duration-300 relative cursor-pointer group"
         >
           {supportOpen ? (

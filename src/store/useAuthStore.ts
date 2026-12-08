@@ -1,4 +1,3 @@
-import { clearCorrectionDraft } from '../lib/changeRequestDraft';
 import { create } from 'zustand';
 
 interface User {
@@ -17,8 +16,18 @@ interface AuthState {
   updateProfilePicture: (url: string) => void;
 }
 
-export const useAuthStore = create<AuthState>((set, get) => ({
-  user: sessionStorage.getItem('user') ? JSON.parse(sessionStorage.getItem('user') as string) : null,
+function restoreUser(): User | null {
+  try {
+    const user = JSON.parse(sessionStorage.getItem('user') ?? 'null') as Partial<User> | null;
+    return sessionStorage.getItem('token') && user && typeof user.id === 'string'
+      && typeof user.email === 'string' && typeof user.role === 'string' ? user as User : null;
+  } catch {
+    return null;
+  }
+}
+
+export const useAuthStore = create<AuthState>((set) => ({
+  user: restoreUser(),
   token: sessionStorage.getItem('token') || null,
   login: (user, token) => {
     sessionStorage.setItem('user', JSON.stringify(user));
@@ -26,9 +35,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ user, token });
   },
   logout: () => {
-    const userId = get().user?.id;
-    if (userId) clearCorrectionDraft(userId);
-    void fetch('/api/auth/logout', { method: 'POST', keepalive: true }).catch(() => undefined);
+    const token = sessionStorage.getItem('token');
+    if (token) void import('../lib/axios').then(({ API_BASE_URL }) => fetch(`${API_BASE_URL}/auth/logout`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + token }, keepalive: true,
+    })).catch(() => undefined);
     sessionStorage.removeItem('user');
     sessionStorage.removeItem('token');
     set({ user: null, token: null });

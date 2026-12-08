@@ -1,14 +1,24 @@
-import { parseRequestedData } from '../lib/consent';
+import PrivateFileButton from '../components/PrivateFileButton';
 import React, { useState, useEffect } from 'react';
 import Sidebar from '../components/Sidebar';
 import Navbar from '../components/Navbar';
 import { Home, Search, FileCheck, ShieldAlert, FileText, CheckCircle } from 'lucide-react';
-import api, { API_ORIGIN } from '../lib/axios';
+import api from '../lib/axios';
 import { useAuthStore } from '../store/useAuthStore';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { useTranslation } from '../store/useSettingsStore';
 import { CitizenFullDetailsView } from '../components/CitizenFullDetailsView';
 import { VerifierRoleWidgets } from '../components/VerifierRoleWidgets';
+
+const parseRequestedData = (data: string): string => {
+  try {
+    const parsed = JSON.parse(data);
+    if (Array.isArray(parsed)) return parsed.join(', ');
+    return String(parsed);
+  } catch {
+    return data;
+  }
+};
 
 const fieldSuggestions: Record<string, string[]> = {
   age: ['18', '21', '30', '65'],
@@ -34,7 +44,7 @@ const VerifierDashboard = () => {
   const { user } = useAuthStore();
   const navigate = useNavigate();
   const [citizenId, setCitizenId] = useState('');
-
+  
   const categories = [
     { id: 'identity', label: 'Identity Info', description: 'NID, Passport, Driving License, Trade License, TIN, Land Record' },
     { id: 'education', label: 'Education Info', description: 'SSC, HSC, University Degree, CGPA' },
@@ -120,6 +130,9 @@ const VerifierDashboard = () => {
   const [logPrescriptionPdfFile, setLogPrescriptionPdfFile] = useState<File | null>(null);
   const [submittingLog, setSubmittingLog] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  useEffect(() => () => {
+    if (previewImage) URL.revokeObjectURL(previewImage);
+  }, [previewImage]);
 
   // Criminal Record, Fines & Crime Logs states for Intelligence
   const [selectedCitizenForCrime, setSelectedCitizenForCrime] = useState<{ citizenId: string, fullName: string } | null>(null);
@@ -191,7 +204,7 @@ const VerifierDashboard = () => {
       };
       const requestedDataArr = selectedCategories.map(c => categoryMap[c]).filter(Boolean);
 
-      await api.post('/verifier/request-access', {
+      await api.post('/verifier/request-access', { 
         citizenId,
         requestedData: requestedDataArr
       });
@@ -337,7 +350,7 @@ const VerifierDashboard = () => {
       if (fileInput) fileInput.value = '';
       const pdfInput = document.getElementById('visit-pdf-input') as HTMLInputElement;
       if (pdfInput) pdfInput.value = '';
-
+      
       alert(lang === 'en' ? 'Visit log added successfully!' : 'পরিদর্শন লগ সফলভাবে যোগ করা হয়েছে!');
       await fetchVisitLogs(selectedCitizenForLogs.citizenId);
     } catch (err: any) {
@@ -498,13 +511,13 @@ const VerifierDashboard = () => {
   return (
     <div className="min-h-screen bg-background flex">
       <Sidebar links={links} />
-
-      <div className="flex-1 ml-64 relative overflow-y-auto h-screen">
-        <div className="absolute top-0 right-0 w-[500px] h-[500px] rounded-full bg-primary-600/10 blur-[120px] pointer-events-none" />
-
+      
+      <div className="min-w-0 flex-1 ml-14 lg:ml-64 relative overflow-auto h-dvh">
+        <div className="absolute top-0 right-0 w-[min(500px,100%)] h-[500px] rounded-full bg-primary-600/10 blur-[120px] pointer-events-none" />
+        
         <Navbar title={`${getRoleLabel(user?.role)} Portal`} />
-
-        <div className="p-8 relative z-10">
+ 
+        <div className="p-3 sm:p-6 lg:p-8 relative z-10">
           <Routes>
             <Route path="/" element={
               <div className="space-y-8 animate-in">
@@ -517,13 +530,13 @@ const VerifierDashboard = () => {
                     Use the navigation options to evaluate citizen records, manage compliance checks, and inspect network logs securely.
                   </p>
                 </div>
-
+                
                 {/* Role Specific Polished Widgets & Calculators */}
                 <VerifierRoleWidgets role={user?.role || ''} navigate={navigate} />
 
                 {/* Quick Navigation Shortcuts */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div
+                  <div 
                     onClick={() => navigate('/verifier/search')}
                     className="glass-card rounded-2xl p-5 flex items-center space-x-4 hover:scale-[1.02] transition-transform duration-300 cursor-pointer"
                   >
@@ -535,8 +548,8 @@ const VerifierDashboard = () => {
                       <p className="text-text-muted text-xs mt-0.5">Request consent or search records directly.</p>
                     </div>
                   </div>
-
-                  <div
+                  
+                  <div 
                     onClick={() => navigate('/verifier/grants')}
                     className="glass-card rounded-2xl p-5 flex items-center space-x-4 hover:scale-[1.02] transition-transform duration-300 cursor-pointer"
                   >
@@ -560,7 +573,7 @@ const VerifierDashboard = () => {
                       <Search size={28} className="text-primary-400" />
                       <h2 className="text-2xl font-semibold text-white">Search Citizen Records</h2>
                     </div>
-
+                    
                     <p className="text-text-muted mb-6">
                       Enter a Citizen ID to view their full profile details. As an Admin/Intelligence Department officer, you have direct clearance to inspect all records.
                     </p>
@@ -617,9 +630,9 @@ const VerifierDashboard = () => {
                       <ShieldAlert size={28} className="text-warning" />
                       <h2 className="text-2xl font-semibold text-white">Request Data Access</h2>
                     </div>
-
+                    
                     <p className="text-text-muted mb-6">
-                      Enter the Citizen ID to request consent for viewing their verified records.
+                      Enter the Citizen ID to request consent for viewing their verified records. 
                       Access will only be granted upon explicit citizen approval.
                     </p>
 
@@ -668,10 +681,10 @@ const VerifierDashboard = () => {
                                   }
                                 }}
                                 className={`p-3 rounded-xl border transition-all cursor-pointer text-left flex flex-col justify-between ${
-                                  isSelected
-                                    ? 'bg-primary-600/10 border-primary-500 text-white'
-                                    : isAllowed
-                                      ? 'bg-surface-hover/20 border-white/10 hover:border-white/25 text-text'
+                                  isSelected 
+                                    ? 'bg-primary-600/10 border-primary-500 text-white' 
+                                    : isAllowed 
+                                      ? 'bg-surface-hover/20 border-white/10 hover:border-white/25 text-text' 
                                       : 'bg-surface/5 border-white/5 opacity-40 cursor-not-allowed text-text-muted'
                                 }`}
                               >
@@ -709,9 +722,9 @@ const VerifierDashboard = () => {
                           <span className="text-2xl animate-pulse">🚨</span>
                           <h2 className="text-2xl font-semibold text-white">Emergency Override</h2>
                         </div>
-
+                        
                         <p className="text-text-muted mb-6 text-sm">
-                          Use this ONLY in case of critical emergency if the patient is unconscious or unresponsive.
+                          Use this ONLY in case of critical emergency if the patient is unconscious or unresponsive. 
                           This action bypasses standard consent to fetch lifesaving contact and blood details, and is strictly audited.
                         </p>
 
@@ -804,12 +817,12 @@ const VerifierDashboard = () => {
                       <p className="text-xs text-text-muted mb-4">
                         Enter the Citizen ID to issue fines or manage criminal record entries directly without a consent request.
                       </p>
-                      <form
+                      <form 
                         onSubmit={async (e) => {
                           e.preventDefault();
                           const inputVal = (document.getElementById('direct-op-citizen-id') as HTMLInputElement)?.value?.trim();
                           if (!inputVal) return;
-
+                          
                           try {
                             const checkProfile = await api.get(`/verifier/citizen-lookup/${inputVal}`);
                             const fullName = checkProfile.data.fullName;
@@ -817,16 +830,16 @@ const VerifierDashboard = () => {
                           } catch (err: any) {
                             alert(err.response?.data?.message || 'Citizen not found');
                           }
-                        }}
+                        }} 
                         className="flex gap-3"
                       >
-                        <input
-                          type="text"
+                        <input 
+                          type="text" 
                           id="direct-op-citizen-id"
-                          placeholder="e.g. SCTN-987654"
+                          placeholder="e.g. SCTN-987654" 
                           className="flex-1 bg-surface-hover/30 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-primary-500/50"
                         />
-                        <button
+                        <button 
                           type="submit"
                           className="bg-primary-600 hover:bg-primary-500 text-white font-semibold px-6 py-2.5 rounded-xl text-sm transition-all cursor-pointer whitespace-nowrap"
                         >
@@ -898,7 +911,7 @@ const VerifierDashboard = () => {
                                       Evaluate Rules
                                     </button>
                                   )}
-                                  {req.status === 'Approved' && user?.role === 'Doctor' && (
+                                  {req.medicalVisitAccess && (
                                     <button
                                       onClick={() => {
                                         handleOpenVisitLogs(req.target.citizenProfile.citizenId, req.target.citizenProfile.fullName);
@@ -937,12 +950,12 @@ const VerifierDashboard = () => {
                     >
                       Close ×
                     </button>
-
+                    
                     <h3 className="text-xl font-bold text-white mb-2">
                       {t('zeroKnowledgeVerification', 'Zero-Knowledge Policy Verification')}
                     </h3>
                     <p className="text-sm text-text-muted mb-6">
-                      {lang === 'en'
+                      {lang === 'en' 
                         ? `Verify logic rules against the profile of ${selectedConsent.target.citizenProfile?.fullName} (${selectedConsent.target.citizenProfile?.citizenId}) dynamically. Raw values are not shared with you.`
                         : `${selectedConsent.target.citizenProfile?.fullName} (${selectedConsent.target.citizenProfile?.citizenId}) এর প্রোফাইলের বিপরীতে লজিক নিয়মগুলো ডায়নামিকভাবে যাচাই করুন। মূল মানগুলো আপনার সাথে শেয়ার করা হয় না।`}
                     </p>
@@ -960,7 +973,7 @@ const VerifierDashboard = () => {
                         >
                           🔞 Adult Check (Age ≥ 18)
                         </button>
-
+                        
                         {(user?.role === 'Admin' || user?.role === 'JobInterviewer' || user?.role === 'UniversityAuthority') && (
                           <>
                             <button
@@ -1161,7 +1174,7 @@ const VerifierDashboard = () => {
                         >
                           + {lang === 'en' ? 'Add Another Rule' : 'আরেকটি নিয়ম যোগ করুন'}
                         </button>
-
+                        
                         <button
                           type="button"
                           onClick={() => evaluatePolicy(selectedConsent.target.citizenProfile.citizenId)}
@@ -1171,8 +1184,8 @@ const VerifierDashboard = () => {
                           )}
                           className="px-6 py-2.5 bg-gradient-to-r from-primary-600 to-primary-500 hover:from-primary-500 hover:to-primary-400 text-white font-medium rounded-xl transition-all duration-200 disabled:opacity-50 hover:scale-[1.02]"
                         >
-                          {evaluating
-                            ? (lang === 'en' ? 'Verifying Zero Knowledge Proof...' : 'জিরো নলেজ প্রুফ যাচাই করা হচ্ছে...')
+                          {evaluating 
+                            ? (lang === 'en' ? 'Verifying Zero Knowledge Proof...' : 'জিরো নলেজ প্রুফ যাচাই করা হচ্ছে...') 
                             : t('runVerification', 'Verify Cryptographic Rules')}
                         </button>
                       </div>
@@ -1207,8 +1220,8 @@ const VerifierDashboard = () => {
                               </span>
                               <h3 className="text-2xl font-bold text-success">{t('verified', 'Verified')}</h3>
                               <p className="text-xs text-success/80">
-                                {lang === 'en'
-                                  ? 'Cryptographic ZK Proof verified. All policy criteria have been successfully met.'
+                                {lang === 'en' 
+                                  ? 'Cryptographic ZK Proof verified. All policy criteria have been successfully met.' 
                                   : 'ক্রিপ্টোগ্রাফিক জেকে প্রুফ যাচাই করা হয়েছে। সব পলিসির মানদণ্ড সফলভাবে পূরণ করা হয়েছে।'}
                               </p>
                             </div>
@@ -1219,8 +1232,8 @@ const VerifierDashboard = () => {
                               </span>
                               <h3 className="text-2xl font-bold text-danger">{lang === 'en' ? 'Not eligible' : 'যোগ্য নয়'}</h3>
                               <p className="text-xs text-danger/80">
-                                {lang === 'en'
-                                  ? 'Cryptographic check completed. The citizen does not meet one or more policy criteria.'
+                                {lang === 'en' 
+                                  ? 'Cryptographic check completed. The citizen does not meet one or more policy criteria.' 
                                   : 'ক্রিপ্টোগ্রাফিক পরীক্ষা সম্পন্ন হয়েছে। নাগরিক এক বা একাধিক পলিসির মানদণ্ড পূরণ করেননি।'}
                               </p>
                             </div>
@@ -1240,7 +1253,7 @@ const VerifierDashboard = () => {
                       >
                         Close ×
                       </button>
-
+                      
                       <div className="flex items-center gap-3 mb-6">
                         <span className="text-2xl">🏥</span>
                         <h3 className="text-xl font-bold text-white">
@@ -1296,7 +1309,7 @@ const VerifierDashboard = () => {
                             className="w-full bg-slate-900 border border-white/10 rounded-xl py-2.5 px-4 text-text focus:outline-none focus:ring-2 focus:ring-primary-500/50 transition-all text-sm text-white"
                           />
                         </div>
-
+                        
                         <div className="flex flex-col sm:flex-row items-end sm:items-center justify-between gap-4 pt-2">
                           <div className="flex flex-col sm:flex-row gap-4 w-full sm:max-w-xl text-left">
                             <div className="space-y-1 w-full sm:w-1/2">
@@ -1346,7 +1359,7 @@ const VerifierDashboard = () => {
                             {visitLogs.map((log: any) => (
                               <div key={log.id} className="relative group">
                                 <span className="absolute -left-[31px] top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-slate-900 border-2 border-primary-500 shadow-sm" />
-
+                                
                                 <div className="glass-card p-5 border border-white/5 rounded-2xl hover:bg-surface-hover/50 hover:border-white/10 transition-all duration-300 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                   <div className="space-y-1">
                                     <div className="flex items-center gap-2">
@@ -1369,23 +1382,17 @@ const VerifierDashboard = () => {
                                     )}
                                     <div className="flex gap-3 mt-2">
                                       {log.prescriptionPic && (
-                                        <button
-                                          type="button"
-                                          onClick={() => setPreviewImage(`${API_ORIGIN}${log.prescriptionPic}`)}
+                                        <PrivateFileButton path={`/documents/visits/${log.id}/image`} onPreview={setPreviewImage}
                                           className="text-xs text-primary-400 hover:text-primary-300 font-medium inline-flex items-center gap-1 hover:underline cursor-pointer bg-transparent border-0 p-0 text-left"
                                         >
                                           👁️ {lang === 'en' ? 'View Prescription' : 'প্রেসক্রিপশন দেখুন'}
-                                        </button>
+                                        </PrivateFileButton>
                                       )}
                                       {log.prescriptionPdf && (
-                                        <a
-                                          href={`${API_ORIGIN}${log.prescriptionPdf}`}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="text-xs text-primary-400 hover:text-primary-300 font-medium inline-flex items-center gap-1 hover:underline cursor-pointer bg-transparent border-0 p-0 text-left"
+                                        <PrivateFileButton path={`/documents/visits/${log.id}/document`} className="text-xs text-primary-400 hover:text-primary-300 font-medium inline-flex items-center gap-1 hover:underline cursor-pointer bg-transparent border-0 p-0 text-left"
                                         >
                                           📄 {lang === 'en' ? 'Download/View PDF' : 'PDF ডাউনলোড/দেখুন'}
-                                        </a>
+                                        </PrivateFileButton>
                                       )}
                                     </div>
                                   </div>
@@ -1416,7 +1423,7 @@ const VerifierDashboard = () => {
                       >
                         Close ×
                       </button>
-
+                      
                       <div className="flex items-center gap-3 mb-6">
                         <span className="text-2xl">⚖️</span>
                         <h3 className="text-xl font-bold text-white">

@@ -6,8 +6,17 @@ interface NotificationState {
   markAllRead: (ids: string[]) => void;
 }
 
+function readStoredIds(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem('read_notifications') ?? '[]');
+    return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 export const useNotificationStore = create<NotificationState>((set) => ({
-  readIds: JSON.parse(localStorage.getItem('read_notifications') || '[]'),
+  readIds: readStoredIds(),
   markAsRead: (id: string) => set((state) => {
     if (!state.readIds.includes(id)) {
       const newRead = [...state.readIds, id];

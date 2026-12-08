@@ -1,4 +1,3 @@
-import ConnectionStatus from '../components/ConnectionStatus';
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../store/useAuthStore';
@@ -65,7 +64,6 @@ const Login = () => {
             {t('welcomeback', 'Welcome Back')}
           </h1>
           <p className="text-text-muted text-sm">{t('verifyoncetrusteverywhere', 'Verify Once, Trust Everywhere')}</p>
-          <div className="mt-3"><ConnectionStatus /></div>
         </div>
 
         {error && (
@@ -95,6 +93,7 @@ const Login = () => {
           <div className="space-y-1">
             <div className="flex justify-between items-center ml-1">
               <label className="text-sm font-medium text-text-muted">{t('password', 'Password')}</label>
+              <a href="#" className="text-xs text-primary-400 hover:text-primary-300 transition-colors">{t('forgotpassword', 'Forgot password?')}</a>
             </div>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-text-muted">

@@ -1,9 +1,9 @@
-# SCTN frontend
+# SCTN 2.O frontend
 
-Private React/Vite source export from [SCTN](https://github.com/Nafis3000XD/sctn-web). Read [AGENTS.md](AGENTS.md) for the architecture and handoff instructions.
+This branch contains the tested local demo. See the [matching backend branch](https://github.com/Nafis3000XD/sctn-backend/tree/sctn-2.0-vm-demo-2026-12-08).
 
-Use Node.js 24 and run `npm ci`, then `npm run dev`. Start the [SCTN backend](https://github.com/Nafis3000XD/sctn-backend) on port 3000 first. Vite proxies API, uploads and health to that backend. Run `npm test`, `npm run lint` and `npm run build` to verify changes. [Live demo](https://sctn-web-hw6f.onrender.com).
+Start the matching backend on port 3000, then run npm ci and npm run dev. Vite serves the frontend and proxies API calls locally.
 
-## Deployment
+Run npm test for this component. Use Node.js 22 or later.
 
-See [Docker VM and Vercel setup](.agent/DEPLOYMENT.md).
+The matching backend branch includes the shared VM Compose setup and deployment guide.

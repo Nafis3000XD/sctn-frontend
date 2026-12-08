@@ -1,3 +1,4 @@
+import RouteErrorBoundary from './components/RouteErrorBoundary';
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from './store/useAuthStore';
@@ -32,38 +33,40 @@ function App() {
       <div className="mesh-bg">
         <div className="mesh-blob"></div>
       </div>
-      <Suspense fallback={<PageLoader />}>
-        <Routes>
-          <Route path="/login" element={!user ? <Login /> : <Navigate to="/" replace />} />
-          <Route path="/register" element={!user ? <Register /> : <Navigate to="/" replace />} />
+      <RouteErrorBoundary>
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route path="/login" element={!user ? <Login /> : <Navigate to="/" replace />} />
+            <Route path="/register" element={!user ? <Register /> : <Navigate to="/" replace />} />
 
-          {/* Redirect based on role */}
-          <Route path="/" element={
-            !user ? <Navigate to="/login" replace /> :
-            user.role === 'Citizen' ? <Navigate to="/citizen" replace /> :
-            user.role === 'Admin' ? <Navigate to="/admin" replace /> :
-            <Navigate to="/verifier" replace />
-          } />
+            {/* Redirect based on role */}
+            <Route path="/" element={
+              !user ? <Navigate to="/login" replace /> :
+              user.role === 'Citizen' ? <Navigate to="/citizen" replace /> :
+              user.role === 'Admin' ? <Navigate to="/admin" replace /> :
+              <Navigate to="/verifier" replace />
+            } />
 
-          <Route path="/citizen/*" element={
-            <ProtectedRoute allowedRoles={['Citizen']}>
-              <CitizenDashboard />
-            </ProtectedRoute>
-          } />
+            <Route path="/citizen/*" element={
+              <ProtectedRoute allowedRoles={['Citizen']}>
+                <CitizenDashboard />
+              </ProtectedRoute>
+            } />
 
-          <Route path="/admin/*" element={
-            <ProtectedRoute allowedRoles={['Admin']}>
-              <AdminDashboard />
-            </ProtectedRoute>
-          } />
+            <Route path="/admin/*" element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <AdminDashboard />
+              </ProtectedRoute>
+            } />
 
-          <Route path="/verifier/*" element={
-            <ProtectedRoute allowedRoles={['JobInterviewer', 'BankLoanOfficer', 'UniversityAuthority', 'Admin', 'Doctor', 'IntelligenceDepartment']}>
-              <VerifierDashboard />
-            </ProtectedRoute>
-          } />
-        </Routes>
-      </Suspense>
+            <Route path="/verifier/*" element={
+              <ProtectedRoute allowedRoles={['JobInterviewer', 'BankLoanOfficer', 'UniversityAuthority', 'Admin', 'Doctor', 'IntelligenceDepartment']}>
+                <VerifierDashboard />
+              </ProtectedRoute>
+            } />
+          </Routes>
+        </Suspense>
+      </RouteErrorBoundary>
     </BrowserRouter>
   );
 }

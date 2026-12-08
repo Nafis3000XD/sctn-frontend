@@ -1,6 +1,7 @@
 import { API_ORIGIN } from '../lib/axios';
-import React, { useState } from 'react';
-import {
+import PrivateFileButton from './PrivateFileButton';
+import React, { useEffect, useState } from 'react';
+import { 
   User, Users, AlertCircle, FileText, Download, Phone, Mail, MapPin, CheckCircle,
   Calendar, Heart, Shield, Activity, FileCheck, CreditCard, TrendingUp,
   Briefcase, GraduationCap, ShieldAlert, Award, Globe, HeartPulse, BookOpen
@@ -15,6 +16,9 @@ interface CitizenFullDetailsViewProps {
 export const CitizenFullDetailsView: React.FC<CitizenFullDetailsViewProps> = ({ profile }) => {
   const [activeTab, setActiveTab] = useState<'profile' | 'identity' | 'academic' | 'financial' | 'medical' | 'criminal' | 'documents'>('profile');
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  useEffect(() => () => {
+    if (previewImage) URL.revokeObjectURL(previewImage);
+  }, [previewImage]);
   const [copiedId, setCopiedId] = useState(false);
 
   const handleCopyId = () => {
@@ -42,8 +46,8 @@ export const CitizenFullDetailsView: React.FC<CitizenFullDetailsViewProps> = ({ 
 
   const tabClass = (tab: 'profile' | 'identity' | 'academic' | 'financial' | 'medical' | 'criminal' | 'documents') => `
     flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl transition-all duration-300 cursor-pointer whitespace-nowrap
-    ${activeTab === tab
-      ? 'bg-gradient-to-r from-primary-600 to-primary-500 text-white shadow-lg shadow-primary-500/25 border border-primary-400/20 scale-[1.02]'
+    ${activeTab === tab 
+      ? 'bg-gradient-to-r from-primary-600 to-primary-500 text-white shadow-lg shadow-primary-500/25 border border-primary-400/20 scale-[1.02]' 
       : 'text-text-muted hover:text-white hover:bg-white/5 border border-transparent'}
   `;
 
@@ -59,7 +63,7 @@ export const CitizenFullDetailsView: React.FC<CitizenFullDetailsViewProps> = ({ 
           {/* Animated Scan Line */}
           <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(16,185,129,0.02)_1px,transparent_1px),linear-gradient(to_bottom,rgba(16,185,129,0.02)_1px,transparent_1px)] bg-[size:1rem_1rem] opacity-70" />
           <div className="absolute inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-emerald-400/50 to-transparent opacity-80 animate-scan-line top-0 pointer-events-none" />
-
+          
           <div className="relative flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
             <div className="space-y-2 text-left">
               <div className="flex items-center gap-2">
@@ -107,9 +111,9 @@ export const CitizenFullDetailsView: React.FC<CitizenFullDetailsViewProps> = ({ 
           <div className="absolute inset-0 bg-gradient-to-tr from-primary-500 to-accent rounded-2xl blur opacity-30 group-hover:opacity-50 transition-opacity duration-300" />
           <div className="relative w-28 h-28 rounded-2xl bg-surface-hover/80 border border-white/10 flex items-center justify-center overflow-hidden flex-shrink-0">
             {userObj.profilePicture ? (
-              <img
-                src={`${API_ORIGIN}${userObj.profilePicture}`}
-                alt={profile.fullName}
+              <img 
+                src={`${API_ORIGIN}${userObj.profilePicture}`} 
+                alt={profile.fullName} 
                 className="w-full h-full object-cover"
               />
             ) : (
@@ -121,7 +125,7 @@ export const CitizenFullDetailsView: React.FC<CitizenFullDetailsViewProps> = ({ 
         <div className="flex-1 space-y-4 text-center md:text-left w-full">
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 justify-center md:justify-start">
             <h3 className="text-3xl font-extrabold text-white tracking-tight">{profile.fullName}</h3>
-            <button
+            <button 
               onClick={handleCopyId}
               title="Click to copy Citizen ID"
               className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-mono font-bold bg-primary-500/10 hover:bg-primary-500/20 text-primary-400 border border-primary-500/25 w-fit mx-auto md:mx-0 shadow-inner cursor-pointer transition-all active:scale-95 group/btn"
@@ -451,8 +455,8 @@ export const CitizenFullDetailsView: React.FC<CitizenFullDetailsViewProps> = ({ 
                     <div className="flex items-center justify-between border-t border-white/5 pt-2 mt-1">
                       <span className="text-xs">Tax Compliance Status:</span>
                       <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                        financial.taxClearanceStatus === 'Compliant / Up-to-Date'
-                          ? 'bg-success/15 text-success border border-success/20'
+                        financial.taxClearanceStatus === 'Compliant / Up-to-Date' 
+                          ? 'bg-success/15 text-success border border-success/20' 
                           : 'bg-warning/15 text-warning border border-warning/20'
                       }`}>
                         {financial.taxClearanceStatus === 'Compliant / Up-to-Date' ? '● Compliant' : '● Action Required'}
@@ -544,26 +548,20 @@ export const CitizenFullDetailsView: React.FC<CitizenFullDetailsViewProps> = ({ 
                           <h6 className="text-sm font-bold text-white">{log.hospitalName}</h6>
                           {log.reason && <p className="text-xs text-text-muted mt-1 leading-normal">Reason: {log.reason}</p>}
                         </div>
-
+                        
                         <div className="flex gap-3 border-t border-white/5 pt-2 mt-2">
                           {log.prescriptionPic && (
-                            <button
-                              type="button"
-                              onClick={() => setPreviewImage(`${API_ORIGIN}${log.prescriptionPic}`)}
+                            <PrivateFileButton path={`/documents/visits/${log.id}/image`} onPreview={setPreviewImage}
                               className="text-xs text-primary-400 hover:text-primary-300 font-bold inline-flex items-center gap-1 hover:underline cursor-pointer bg-transparent border-0 p-0"
                             >
                               👁️ View Prescription
-                            </button>
+                            </PrivateFileButton>
                           )}
                           {log.prescriptionPdf && (
-                            <a
-                              href={`${API_ORIGIN}${log.prescriptionPdf}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-xs text-primary-400 hover:text-primary-300 font-bold inline-flex items-center gap-1 hover:underline"
+                            <PrivateFileButton path={`/documents/visits/${log.id}/document`} className="text-xs text-primary-400 hover:text-primary-300 font-bold inline-flex items-center gap-1 hover:underline"
                             >
                               📄 Download PDF
-                            </a>
+                            </PrivateFileButton>
                           )}
                         </div>
                       </div>
@@ -593,8 +591,8 @@ export const CitizenFullDetailsView: React.FC<CitizenFullDetailsViewProps> = ({ 
                     <span className="text-xs font-semibold block uppercase tracking-wider">Has Criminal Record</span>
                     <div className="mt-3 flex justify-center">
                       <span className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-bold border ${
-                        crime.hasCriminalRecord
-                          ? 'bg-danger/15 text-danger border-danger-500/20'
+                        crime.hasCriminalRecord 
+                          ? 'bg-danger/15 text-danger border-danger-500/20' 
                           : 'bg-success/15 text-success border-success-500/20'
                       }`}>
                         {crime.hasCriminalRecord ? <AlertCircle size={18} /> : <CheckCircle size={18} />}
@@ -718,15 +716,11 @@ export const CitizenFullDetailsView: React.FC<CitizenFullDetailsViewProps> = ({ 
                         </span>
                       </div>
                     </div>
-                    <a
-                      href={`${API_ORIGIN}${doc.fileUrl}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-2.5 bg-white/5 hover:bg-primary-600 rounded-xl text-text-muted hover:text-white border border-white/5 hover:border-primary-500 transition-all cursor-pointer"
+                    <PrivateFileButton path={`/documents/${doc.id}/file`} className="p-2.5 bg-white/5 hover:bg-primary-600 rounded-xl text-text-muted hover:text-white border border-white/5 hover:border-primary-500 transition-all cursor-pointer"
                       title="Download/View File"
                     >
                       <Download size={18} />
-                    </a>
+                    </PrivateFileButton>
                   </div>
                 ))}
               </div>
@@ -741,7 +735,7 @@ export const CitizenFullDetailsView: React.FC<CitizenFullDetailsViewProps> = ({ 
           <div className="relative max-w-3xl w-full bg-slate-900 border border-white/10 rounded-2xl overflow-hidden shadow-2xl flex flex-col animate-in">
             <div className="flex justify-between items-center p-4 border-b border-white/10">
               <h3 className="text-sm font-semibold text-white">Prescription</h3>
-              <button
+              <button 
                 onClick={() => setPreviewImage(null)}
                 className="text-text-muted hover:text-white cursor-pointer text-sm font-bold bg-transparent border-0 p-1"
               >
@@ -749,9 +743,9 @@ export const CitizenFullDetailsView: React.FC<CitizenFullDetailsViewProps> = ({ 
               </button>
             </div>
             <div className="p-4 flex justify-center items-center overflow-auto max-h-[80vh]">
-              <img
-                src={previewImage}
-                alt="Prescription"
+              <img 
+                src={previewImage} 
+                alt="Prescription" 
                 className="max-w-full max-h-[70vh] object-contain rounded-lg shadow-inner"
               />
             </div>

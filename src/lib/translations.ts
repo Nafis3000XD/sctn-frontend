@@ -1,8 +1,4 @@
 export const translations: Record<string, { en: string; bn: string }> = {
-  connectionChecking: { en: 'Checking connection…', bn: 'সংযোগ যাচাই করা হচ্ছে…' },
-  connectionConnected: { en: 'Backend & database connected', bn: 'ব্যাকএন্ড ও ডাটাবেস সংযুক্ত' },
-  connectionDatabaseOffline: { en: 'Database disconnected', bn: 'ডাটাবেস সংযোগ বিচ্ছিন্ন' },
-  connectionBackendOffline: { en: 'Backend unreachable', bn: 'ব্যাকএন্ডের সাথে সংযোগ নেই' },
   // Sidebar & Navigation
   dashboard: { en: 'Dashboard', bn: 'ড্যাশবোর্ড' },
   profile: { en: 'Profile', bn: 'প্রোফাইল' },
@@ -57,9 +53,9 @@ export const translations: Record<string, { en: string; bn: string }> = {
   alreadyregistered: { en: 'Already registered?', bn: 'ইতিমধ্যে নিবন্ধিত?' },
   backtologin: { en: 'Back to Login', bn: 'লগইন এ ফিরে যান' },
   registrationsuccessful: { en: 'Registration Successful!', bn: 'নিবন্ধন সফল হয়েছে!' },
-  accountcreateddesc: {
-    en: 'Your account has been created. Here is your unique Citizen ID. Please keep it safe as it is your primary identifier in the SCTN system.',
-    bn: 'আপনার অ্যাকাউন্ট তৈরি করা হয়েছে। এখানে আপনার অনন্য নাগরিক আইডি রয়েছে। অনুগ্রহ করে এটি সুরক্ষিত রাখুন কারণ এটি SCTN সিস্টেমে আপনার প্রাথমিক পরিচয়।'
+  accountcreateddesc: { 
+    en: 'Your account has been created. Here is your unique Citizen ID. Please keep it safe as it is your primary identifier in the SCTN system.', 
+    bn: 'আপনার অ্যাকাউন্ট তৈরি করা হয়েছে। এখানে আপনার অনন্য নাগরিক আইডি রয়েছে। অনুগ্রহ করে এটি সুরক্ষিত রাখুন কারণ এটি SCTN সিস্টেমে আপনার প্রাথমিক পরিচয়।' 
   },
   yourcitizenid: { en: 'Your Citizen ID', bn: 'আপনার নাগরিক আইডি' },
   gotodashboard: { en: 'Go to Dashboard', bn: 'ড্যাশবোর্ডে যান' },
@@ -86,17 +82,12 @@ export const translations: Record<string, { en: string; bn: string }> = {
   expires: { en: 'Expires', bn: 'মেয়াদ শেষ হবে' },
 
   // Citizen Profile Tab Forms
-  changerequests: { en: 'Change Requests', bn: 'পরিবর্তনের আবেদন' },
-  requestcorrection: { en: 'Request correction', bn: 'সংশোধনের আবেদন করুন' },
   personalinfo: { en: 'Personal Info', bn: 'ব্যক্তিগত তথ্য' },
   educationinfo: { en: 'Education Info', bn: 'শিক্ষা তথ্য' },
   financialinfo: { en: 'Financial Info', bn: 'আর্থিক তথ্য' },
   medicalinfo: { en: 'Medical Info', bn: 'চিকিৎসা তথ্য' },
   crimeinfo: { en: 'Crime Info', bn: 'অপরাধ তথ্য' },
   savechanges: { en: 'Save Changes', bn: 'পরিবর্তন সংরক্ষণ করুন' },
-  editpersonalinfo: { en: 'Edit Personal Info', bn: 'ব্যক্তিগত তথ্য সম্পাদনা করুন' },
-  cancel: { en: 'Cancel', bn: 'বাতিল' },
-  saving: { en: 'Saving…', bn: 'সংরক্ষণ করা হচ্ছে…' },
   savedsuccessfully: { en: 'Saved successfully!', bn: 'সফলভাবে সংরক্ষিত হয়েছে!' },
   emercontact: { en: 'Emergency Contact', bn: 'জরুরি যোগাযোগ' },
   allergies: { en: 'Allergies', bn: 'অ্যালার্জি' },

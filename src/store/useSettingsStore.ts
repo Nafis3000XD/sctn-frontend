@@ -46,12 +46,12 @@ export const useSettingsStore = create<SettingsState>((set) => {
 
 export const useTranslation = () => {
   const { lang, theme, toggleTheme, setLang } = useSettingsStore();
-
+  
   const t = (key: string, defaultText?: string): string => {
     const entry = translations[key];
     if (!entry) return defaultText || key;
     return entry[lang] || defaultText || key;
   };
-
+  
   return { t, lang, theme, toggleTheme, setLang };
 };

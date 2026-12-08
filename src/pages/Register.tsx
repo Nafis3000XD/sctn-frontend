@@ -1,4 +1,3 @@
-import ConnectionStatus from '../components/ConnectionStatus';
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../store/useAuthStore';
@@ -9,7 +8,7 @@ import { useTranslation } from '../store/useSettingsStore';
 
 const Register = () => {
   const { t, lang, setLang, theme, toggleTheme } = useTranslation();
-
+  
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
@@ -84,7 +83,6 @@ const Register = () => {
             {t('citizenregistration', 'Citizen Registration')}
           </h1>
           <p className="text-text-muted text-sm">{t('joinsctn', 'Join the Smart Citizen Trust Network')}</p>
-          <div className="mt-3"><ConnectionStatus /></div>
         </div>
 
         {successData ? (
@@ -94,7 +92,7 @@ const Register = () => {
             </div>
             <h2 className="text-2xl font-bold text-white">{t('registrationsuccessful', 'Registration Successful!')}</h2>
             <p className="text-text-muted">{t('accountcreateddesc', 'Your account has been created. Here is your unique Citizen ID. Please keep it safe as it is your primary identifier in the SCTN system.')}</p>
-
+            
             <div className="bg-surface-hover/50 border border-primary-500/30 rounded-2xl p-6 shadow-[0_0_20px_rgba(59,130,246,0.15)]">
               <p className="text-sm text-primary-400 font-medium mb-2 uppercase tracking-widest">{t('yourcitizenid', 'Your Citizen ID')}</p>
               <div className="text-4xl font-mono font-bold text-white tracking-wider select-all">
@@ -212,7 +210,7 @@ const Register = () => {
             </form>
           </>
         )}
-
+        
         <div className="mt-6 text-center text-sm text-text-muted">
           {t('alreadyregistered', 'Already registered?')}{' '}
           <Link to="/login" className="text-accent hover:text-accent/80 font-medium transition-colors">
