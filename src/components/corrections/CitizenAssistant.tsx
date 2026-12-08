@@ -205,6 +205,7 @@ export default function CitizenAssistant({ onSupport, requested, onOpen, onSubmi
             <Link to="/citizen/corrections" className="underline" onClick={() => close(false)}>View My Correction Requests</Link>
           </div>}
         </div>
+        <p className="px-3 pt-2 text-xs text-text-muted">General chat uses Groq. Keep personal details out of chat.</p>
         <form className="flex gap-2 border-t border-text/15 p-3" onSubmit={(event: FormEvent) => { event.preventDefault(); void respond(message); }}>
           <input className="correction-input min-w-0" aria-label="Message to the assistant" placeholder="Ask a question or follow up" maxLength={300}
             value={message} onChange={event => setMessage(event.target.value)} />
