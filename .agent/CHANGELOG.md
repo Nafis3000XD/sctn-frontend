@@ -29,3 +29,8 @@ Append a dated entry for each durable change. Include affected areas, verificati
 
 - The optimized VM branch serves the SPA through Caddy. Removed the unused Netlify and Vercel rewrite files.
 - Checked references against the current VM files.
+
+## 2026-12-09 Hosted sign-in
+
+- Match the sign-in reference, use the updated SCTN logo, and report server-side database status. Distinguish invalid credentials from API routing errors.
+- Verified local unit tests, browser sign-in and error states, and a production-mode Caddy/SQLite smoke test. The optimized VM branch contains the source update.

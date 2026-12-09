@@ -1,48 +1,83 @@
-import React, { useState } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
+import axios from 'axios';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../store/useAuthStore';
-import api from '../lib/axios';
-import { Lock, Mail, ArrowRight, ShieldCheck, Sun, Moon } from 'lucide-react';
-import Logo from '../components/Logo';
+import api, { API_ORIGIN } from '../lib/axios';
+import { useVisiblePolling } from '../lib/useVisiblePolling';
+import { ArrowRight, Lock, Mail, Moon, ShieldAlert, ShieldCheck, Sun } from 'lucide-react';
 import { useTranslation } from '../store/useSettingsStore';
+
+const inputStyle = 'w-full rounded-xl border border-text/10 bg-surface-hover/50 py-3 pl-10 pr-4 text-text placeholder:text-text-muted/60 focus:outline-none focus:ring-2 focus:ring-primary-500/50';
 
 const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [databaseStatus, setDatabaseStatus] = useState<'checking' | 'connected' | 'unavailable'>('checking');
   const navigate = useNavigate();
   const { login } = useAuthStore();
   const { t, lang, setLang, theme, toggleTheme } = useTranslation();
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const checkDatabase = useCallback(async (signal: AbortSignal) => {
+    try {
+      const { data } = await axios.get<{ status: string }>(`${API_ORIGIN}/healthz`, { signal, timeout: 5000 });
+      if (!signal.aborted) setDatabaseStatus(data?.status === 'ok' ? 'connected' : 'unavailable');
+    } catch {
+      if (!signal.aborted) setDatabaseStatus('unavailable');
+    }
+  }, []);
+  useVisiblePolling(checkDatabase, 30000);
+
+  const statusText = {
+    checking: t('databaseChecking', 'Checking database connection…'),
+    connected: t('databaseConnected', 'Database connected'),
+    unavailable: t('databaseUnavailable', 'Database connection unavailable'),
+  }[databaseStatus];
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setError('');
     setLoading(true);
 
     try {
-      const response = await api.post('/auth/login', { email, password });
-      login(response.data.user, response.data.token);
+      const { data } = await api.post('/auth/login', { email: email.trim(), password }, { timeout: 10000 });
+      if (typeof data?.token !== 'string' || !data.token || typeof data?.user?.id !== 'string'
+        || typeof data.user.email !== 'string' || typeof data.user.role !== 'string') {
+        setError(t('signInServiceUnavailable', 'Could not reach the sign-in service. Try again or contact your administrator.'));
+        return;
+      }
+      login(data.user, data.token);
       navigate('/');
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to login');
+    } catch (err) {
+      if (!axios.isAxiosError<{ message?: string }>(err)) {
+        setError(t('signInFailed', 'Could not sign in. Please try again.'));
+        return;
+      }
+      const status = err.response?.status;
+      const message = err.response?.data?.message;
+      if (status === 401) {
+        setError(t('signInWrongAccount', 'Invalid email or password. Use an account created on this server.'));
+      } else if (typeof message === 'string' && (status === 400 || status === 403 || status === 429)) {
+        setError(message);
+      } else {
+        setError(t('signInServiceUnavailable', 'Could not reach the sign-in service. Try again or contact your administrator.'));
+      }
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center relative overflow-hidden bg-background">
-      {/* Dynamic Background Elements */}
-      <div className="absolute top-[-20%] left-[-10%] w-[500px] h-[500px] rounded-full bg-primary-600/20 blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-[-20%] right-[-10%] w-[600px] h-[600px] rounded-full bg-accent/20 blur-[150px] pointer-events-none" />
-
-      <div className="glass-card w-full max-w-md p-8 rounded-3xl z-10 relative border border-white/10 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in duration-500">
+    <main className={`flex min-h-dvh items-center justify-center bg-background p-4 ${theme === 'dark' ? 'bg-[radial-gradient(ellipse_at_top_left,#15284b,transparent_48%),radial-gradient(ellipse_at_bottom_right,#15334a,transparent_40%)]' : ''}`}>
+      <div className="glass-card relative w-full max-w-md rounded-3xl p-5 min-[400px]:p-8">
         {/* Theme & Language Controls */}
-        <div className="absolute top-6 right-6 flex items-center space-x-2">
+        <div className="absolute top-5 right-5 flex gap-2 min-[400px]:top-6 min-[400px]:right-6">
           <button
             onClick={toggleTheme}
             type="button"
+            aria-label={theme === 'dark' ? t('switchLight', 'Switch to light mode') : t('switchDark', 'Switch to dark mode')}
             className="p-2 bg-white/5 hover:bg-white/10 text-text-muted hover:text-text border border-white/10 rounded-xl transition-all cursor-pointer hover:scale-105 active:scale-95 flex items-center justify-center shrink-0"
           >
             {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
@@ -50,40 +85,40 @@ const Login = () => {
           <button
             onClick={() => setLang(lang === 'en' ? 'bn' : 'en')}
             type="button"
+            aria-label={lang === 'en' ? 'বাংলা' : 'English'}
             className="px-2.5 py-1.5 bg-white/5 hover:bg-white/10 text-text-muted hover:text-text border border-white/10 rounded-xl text-xs font-bold transition-all cursor-pointer hover:scale-105 active:scale-95 shrink-0"
           >
             {lang === 'en' ? 'বাং' : 'EN'}
           </button>
         </div>
 
-        <div className="text-center mb-8">
-          <div className="flex justify-center mb-4">
-            <Logo className="w-16 h-16" />
-          </div>
-          <h1 className="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-primary-400 to-accent mb-2">
+        <div className="mb-8 text-center">
+          <img src={`${import.meta.env.BASE_URL}SCTN.png`} alt="SCTN" width={88} height={88} className="mx-auto size-[88px] object-contain min-[400px]:-mt-3" />
+          <h1 className="mt-1 bg-gradient-to-r from-primary-400 to-accent bg-clip-text text-3xl font-bold text-transparent">
             {t('welcomeback', 'Welcome Back')}
           </h1>
-          <p className="text-text-muted text-sm">{t('verifyoncetrusteverywhere', 'Verify Once, Trust Everywhere')}</p>
+          <p className="mt-2 text-sm text-text-muted">{t('verifyoncetrusteverywhere', 'Verify Once, Trust Everywhere')}</p>
         </div>
 
         {error && (
-          <div className="bg-danger/10 border border-danger/20 text-danger p-3 rounded-xl mb-6 text-sm text-center">
+          <div role="alert" className="mb-4 rounded-lg border border-danger/20 bg-danger/10 p-3 text-sm text-danger">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="space-y-1">
-            <label className="text-sm font-medium text-text-muted ml-1">{t('emailaddress', 'Email Address')}</label>
+            <label htmlFor="login-email" className="block text-sm font-medium text-text-muted">{t('emailaddress', 'Email Address')}</label>
             <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-text-muted">
-                <Mail size={18} />
-              </div>
+              <Mail aria-hidden="true" size={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-muted" />
               <input
+                id="login-email"
+                name="email"
                 type="email"
+                autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-surface-hover/50 border border-white/10 rounded-xl py-3 pl-10 pr-4 text-text placeholder-text-muted/50 focus:outline-none focus:ring-2 focus:ring-primary-500/50 transition-all duration-300"
+                className={inputStyle}
                 placeholder={t('enteremail', 'Enter your email')}
                 required
               />
@@ -91,19 +126,22 @@ const Login = () => {
           </div>
 
           <div className="space-y-1">
-            <div className="flex justify-between items-center ml-1">
-              <label className="text-sm font-medium text-text-muted">{t('password', 'Password')}</label>
-              <a href="#" className="text-xs text-primary-400 hover:text-primary-300 transition-colors">{t('forgotpassword', 'Forgot password?')}</a>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <label htmlFor="login-password" className="text-sm font-medium text-text-muted">{t('password', 'Password')}</label>
+              <a href="https://sctn.webda.in/login#" className="text-xs font-medium text-primary-400 hover:underline">
+                {t('forgotpassword', 'Forgot password?')}
+              </a>
             </div>
             <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-text-muted">
-                <Lock size={18} />
-              </div>
+              <Lock aria-hidden="true" size={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-muted" />
               <input
+                id="login-password"
+                name="password"
                 type="password"
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-surface-hover/50 border border-white/10 rounded-xl py-3 pl-10 pr-4 text-text placeholder-text-muted/50 focus:outline-none focus:ring-2 focus:ring-primary-500/50 transition-all duration-300"
+                className={inputStyle}
                 placeholder={t('enterpassword', 'Enter your password')}
                 required
               />
@@ -113,34 +151,29 @@ const Login = () => {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-gradient-to-r from-primary-600 to-primary-500 hover:from-primary-500 hover:to-primary-400 text-white font-medium py-3 rounded-xl flex items-center justify-center space-x-2 transition-all duration-300 transform hover:scale-[1.02] shadow-lg shadow-primary-500/25 disabled:opacity-70 disabled:hover:scale-100"
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary-600 to-primary-500 px-4 py-3 font-semibold text-white shadow-lg shadow-primary-500/20 transition-colors hover:from-primary-700 hover:to-primary-600 disabled:opacity-70"
           >
-            {loading ? (
-              <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-            ) : (
-              <>
-                <span>{t('signin', 'Sign In')}</span>
-                <ArrowRight size={18} />
-              </>
-            )}
+            {loading ? t('signingIn', 'Signing in…') : t('signin', 'Sign In')}
+            {!loading && <ArrowRight size={17} aria-hidden="true" />}
           </button>
         </form>
 
-        <div className="mt-8 pt-6 border-t border-white/10 text-center">
-          <p className="text-sm text-text-muted mb-4">{t('secureauth', 'Secure authentication powered by SCTN')}</p>
-          <div className="flex justify-center text-success/80">
-            <ShieldCheck size={24} />
-          </div>
-        </div>
-
-        <div className="mt-6 text-center text-sm text-text-muted">
-          {t('donthaveaccount', "Don't have an account?")}{' '}
-          <Link to="/register" className="text-accent hover:text-accent/80 font-medium transition-colors">
-            {t('registerascitizen', 'Register as Citizen')}
-          </Link>
-        </div>
+        <footer className="mt-8 border-t border-text/15 pt-6 text-center text-sm text-text-muted">
+          <p>{t('secureauth', 'Secure authentication powered by SCTN')}</p>
+          <p role="status" title={statusText} className="mt-4 flex min-h-6 items-center justify-center gap-2">
+            {databaseStatus === 'connected' && <ShieldCheck size={24} aria-hidden="true" className="text-success" />}
+            {databaseStatus === 'unavailable' && <ShieldAlert size={24} aria-hidden="true" className="shrink-0 text-danger" />}
+            <span className={databaseStatus === 'connected' ? 'sr-only' : undefined}>{statusText}</span>
+          </p>
+          <p className="mt-6">
+            {t('donthaveaccount', "Don't have an account?")}{' '}
+            <Link to="/register" className="font-medium text-accent hover:underline">
+              {t('registerascitizen', 'Register as Citizen')}
+            </Link>
+          </p>
+        </footer>
       </div>
-    </div>
+    </main>
   );
 };
 
