@@ -1,3 +1,7 @@
+import NameCorrection from '../components/NameCorrection';
+import NameCorrectionRequests from '../components/NameCorrectionRequests';
+import { isNameCorrectionIntent } from '../lib/nameCorrections';
+import GroqChat from '../components/GroqChat';
 import CorrectionAssistant from '../components/CorrectionAssistant';
 import ChangeRequestsView from '../components/ChangeRequestsView';
 import type { ChangeCategory } from '../lib/changeRequests';
@@ -5,7 +9,7 @@ import { parseRequestedData } from '../lib/consent';
 import { useEffect, useState, useCallback } from 'react';
 import Sidebar from '../components/Sidebar';
 import Navbar from '../components/Navbar';
-import { Home, User, FileText, Shield, Bell, Clock, CheckCircle, XCircle, Upload, Eye, ShieldAlert, FileWarning, AlertCircle, ChevronDown, ChevronUp, Activity } from 'lucide-react';
+import { Home, User, FileText, Shield, Bell, Clock, CheckCircle, XCircle, Upload, Eye, ShieldAlert, FileWarning, AlertCircle, ChevronDown, ChevronUp, Activity, Sparkles } from 'lucide-react';
 import api, { API_ORIGIN } from '../lib/axios';
 import { Routes, Route, Navigate, useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../store/useAuthStore';
@@ -166,8 +170,16 @@ const CitizenDashboard = () => {
 
   // Support Chat Portal States
   const [supportOpen, setSupportOpen] = useState(false);
-  const [chatTab, setChatTab] = useState<'assistant' | 'support'>('assistant');
+  const [chatTab, setChatTab] = useState<'name' | 'assistant' | 'groq' | 'support'>('name');
   const [assistantCategory, setAssistantCategory] = useState<ChangeCategory>();
+
+  const [nameCorrectionEntry, setNameCorrectionEntry] = useState({ start: false, key: 0 });
+
+  function openNameCorrection(start: boolean) {
+    setNameCorrectionEntry(entry => ({ start, key: entry.key + 1 }));
+    setChatTab('name');
+    setSupportOpen(true);
+  }
 
   function openCorrectionAssistant(category?: ChangeCategory) {
     setAssistantCategory(category);
@@ -242,6 +254,11 @@ const CitizenDashboard = () => {
   const handleSendSupportMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSupportMessage.trim()) return;
+    if (isNameCorrectionIntent(newSupportMessage)) {
+      setNewSupportMessage('');
+      openNameCorrection(true);
+      return;
+    }
     try {
       const res = await api.post('/citizen/support-messages', { message: newSupportMessage });
       setSupportMessages([...supportMessages, res.data]);
@@ -936,6 +953,9 @@ const CitizenDashboard = () => {
                           </div>
 
                           <div className="flex flex-wrap justify-end gap-3">
+                            <button type="button" onClick={() => openNameCorrection(true)} className="rounded-xl border border-primary-500/30 bg-primary-600/20 px-4 py-2 text-sm font-medium text-primary-400">
+                              {lang === 'bn' ? 'নাম সংশোধনের অনুরোধ করুন' : 'Request a name correction'}
+                            </button>
                             <button type="button" onClick={() => openCorrectionAssistant('PERSONAL')} className="px-4 py-2 bg-primary-600/20 hover:bg-primary-500 text-primary-400 hover:text-white border border-primary-500/30 rounded-xl text-sm font-medium transition-all cursor-pointer">
                               {t('requestcorrection', 'Request correction')}
                             </button>
@@ -1501,7 +1521,7 @@ const CitizenDashboard = () => {
               </div>
             } />
 
-            <Route path="/changes" element={<ChangeRequestsView openAssistant={() => openCorrectionAssistant()} />} />
+            <Route path="/changes" element={<div className="space-y-8"><NameCorrectionRequests openCorrection={() => openNameCorrection(true)} /><ChangeRequestsView openAssistant={() => openCorrectionAssistant()} /></div>} />
 
             <Route path="/documents" element={
               <div className="animate-in space-y-6">
@@ -1782,16 +1802,28 @@ const CitizenDashboard = () => {
       <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end">
         {/* Support Chat Box */}
         {supportOpen && (
-          <div className="w-96 max-w-[calc(100vw-2rem)] h-[min(620px,calc(100dvh-8rem))] bg-surface border border-white/10 rounded-2xl flex flex-col shadow-2xl backdrop-blur-xl mb-4 animate-slide-up overflow-hidden">
+          <div id="citizen-chat-panel" className="w-96 max-w-[calc(100vw-2rem)] h-[min(620px,calc(100dvh-8rem))] bg-surface border border-white/10 rounded-2xl flex flex-col shadow-2xl backdrop-blur-xl mb-4 animate-slide-up overflow-hidden">
             <div className="flex items-center justify-between border-b border-white/10 bg-surface-hover/50 px-4 py-3">
-              <h4 className="font-semibold text-text">Citizen Chat</h4>
+              <h4 className="font-semibold text-text">Support Box</h4>
               <button type="button" aria-label="Close citizen chat" onClick={() => setSupportOpen(false)} className="px-2 text-xl text-text-muted hover:text-text">×</button>
             </div>
             <div className="flex gap-1 border-b border-white/10 px-3 pt-2" aria-label="Chat mode">
-              <button type="button" aria-pressed={chatTab === 'assistant'} onClick={() => setChatTab('assistant')} className={chatTab === 'assistant' ? 'border-b-2 border-primary-500 px-3 pb-2 text-sm text-primary-400' : 'px-3 pb-2 text-sm text-text-muted'}>AI Assistant</button>
+              <button type="button" aria-pressed={chatTab === 'name'} onClick={() => openNameCorrection(false)} className={chatTab === 'name' ? 'border-b-2 border-primary-500 px-3 pb-2 text-sm text-primary-400' : 'px-3 pb-2 text-sm text-text-muted'}>Name correction</button>
+              <button type="button" aria-pressed={chatTab === 'assistant'} onClick={() => setChatTab('assistant')} className={chatTab === 'assistant' ? 'border-b-2 border-primary-500 px-3 pb-2 text-sm text-primary-400' : 'px-3 pb-2 text-sm text-text-muted'}>Corrections</button>
+              <button type="button" aria-pressed={chatTab === 'groq'} onClick={() => setChatTab('groq')} className={chatTab === 'groq' ? 'border-b-2 border-primary-500 px-2 pb-2 text-sm text-primary-400' : 'px-2 pb-2 text-sm text-text-muted'}>SCTN AI</button>
               <button type="button" aria-pressed={chatTab === 'support'} onClick={() => setChatTab('support')} className={chatTab === 'support' ? 'border-b-2 border-primary-500 px-3 pb-2 text-sm text-primary-400' : 'px-3 pb-2 text-sm text-text-muted'}>Support</button>
             </div>
-            {chatTab === 'assistant' && user ? (
+            {chatTab === 'name' ? (
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <NameCorrection key={nameCorrectionEntry.key} autoStart={nameCorrectionEntry.start} bangla={lang === 'bn'}
+                  onTrack={() => setSupportOpen(false)} onSupport={() => {
+                    setChatTab('support');
+                    setNewSupportMessage(lang === 'bn' ? 'পরিচয় যাচাইয়ে সহায়তা প্রয়োজন।' : 'I need help with assisted verification.');
+                  }} />
+              </div>
+            ) : chatTab === 'groq' ? (
+              <GroqChat bangla={lang === 'bn'} />
+            ) : chatTab === 'assistant' && user ? (
               <div className="min-h-0 flex-1 overflow-y-auto">
                 <CorrectionAssistant key={assistantCategory ?? 'general'} userId={user.id} profile={profile ?? {}} initialCategory={assistantCategory} onClose={() => setSupportOpen(false)} />
               </div>
@@ -1861,12 +1893,29 @@ const CitizenDashboard = () => {
           </div>
         )}
 
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-label="Open SCTN AI Assistant"
+            aria-controls="citizen-chat-panel"
+            aria-expanded={supportOpen && chatTab === 'groq'}
+            onClick={() => {
+              setChatTab('groq');
+              setSupportOpen(true);
+            }}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-primary-500 bg-surface px-4 text-sm font-semibold text-text shadow-lg transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+          >
+            <Sparkles className="h-4 w-4 text-primary-500" aria-hidden="true" />
+            <span className="sm:hidden">SCTN AI</span>
+            <span className="hidden sm:inline">SCTN AI Assistant</span>
+          </button>
+
         {/* Floating Bubble Button */}
         <button
           type="button"
           aria-label={supportOpen ? "Close citizen chat" : "Open citizen chat"}
           aria-expanded={supportOpen}
-          onClick={() => supportOpen ? setSupportOpen(false) : openCorrectionAssistant()}
+          onClick={() => supportOpen ? setSupportOpen(false) : openNameCorrection(false)}
           className="w-14 h-14 bg-gradient-to-r from-primary-600 to-primary-500 hover:from-primary-500 hover:to-primary-400 text-white rounded-full flex items-center justify-center shadow-lg hover:scale-105 transition-all duration-300 relative cursor-pointer group"
         >
           {supportOpen ? (
@@ -1884,11 +1933,12 @@ const CitizenDashboard = () => {
 
           {/* Hover tooltip */}
           {!supportOpen && (
-            <span className="absolute right-16 scale-0 group-hover:scale-100 bg-slate-900 border border-white/10 text-white text-[10px] px-2.5 py-1.5 rounded-lg whitespace-nowrap shadow-xl transition-all duration-200">
+            <span className="absolute bottom-full right-0 mb-2 scale-0 group-hover:scale-100 group-focus-visible:scale-100 bg-slate-900 border border-white/10 text-white text-[10px] px-2.5 py-1.5 rounded-lg whitespace-nowrap shadow-xl transition-all duration-200">
               {t('needHelp', 'Need Help? Chat with Us')}
             </span>
           )}
         </button>
+        </div>
       </div>
 
       {/* Prescription Preview Modal */}

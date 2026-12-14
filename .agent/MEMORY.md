@@ -7,3 +7,7 @@
 - Shared status badge is present on sign-in, registration and the dashboard navbar.
 
 - 2026-11-20 deployment packaging. Root Dockerfile builds Vite and serves it with Caddy. Vercel uses a configurable HTTPS API origin for same-origin API and media routing. See [deployment setup](DEPLOYMENT.md).
+
+- 2026-12-05. The Support Box and citizen profile expose the name spelling flow. Bangla and English intent matching is local and the direct action works without AI. The Change Requests pages track name requests and list only assigned cases for reviewers. Approval displays a source update as pending until confirmed.
+
+- Jinix snapshot includes the supplied logo and a floating SCTN AI launcher beside Need Help.

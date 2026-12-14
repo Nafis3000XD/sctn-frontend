@@ -18,10 +18,9 @@ const Sidebar = ({ links }: { links: { name: string; path: string; icon: React.R
 
   return (
     <div className="w-64 h-screen glass-card flex flex-col fixed left-0 top-0 border-r border-white/10 z-30 shadow-2xl">
-      <div className="p-6 flex items-center justify-center gap-3 border-b border-white/10 bg-white/2 relative overflow-hidden">
+      <div className="p-2 flex items-center justify-center gap-3 border-b border-white/10 bg-white/2 relative overflow-hidden">
         <div className="absolute top-0 right-0 w-32 h-32 bg-primary-500/10 rounded-full blur-2xl pointer-events-none" />
-        <Logo className="w-8 h-8" />
-        <span className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-primary-400 to-accent tracking-wider font-display">SCTN</span>
+        <Logo className="relative size-28" />
       </div>
 
       <div className="flex-1 overflow-y-auto py-6 px-4">

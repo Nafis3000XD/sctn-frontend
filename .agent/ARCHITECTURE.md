@@ -29,3 +29,7 @@ Backend contracts and all HTTP endpoints are documented in the [backend inventor
 ## Deployment entry points
 
 Root Dockerfile builds Vite and serves it with Caddy. Vercel uses a configurable HTTPS API origin for same-origin API and media routing. See [deployment setup](DEPLOYMENT.md).
+
+## Name spelling corrections
+
+The Support Box and citizen profile open NameCorrection. It uses server-issued attempt states to guide password and passkey checks. NameCorrectionRequests exposes the citizen's status history and the scoped admin queue within the existing Change Requests pages.

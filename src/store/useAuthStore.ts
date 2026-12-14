@@ -28,7 +28,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: () => {
     const userId = get().user?.id;
     if (userId) clearCorrectionDraft(userId);
-    void fetch('/api/auth/logout', { method: 'POST', keepalive: true }).catch(() => undefined);
+    const token = get().token;
+    const headers = token ? { Authorization: 'Bearer ' + token } : undefined;
+    void fetch('/api/auth/logout', { method: 'POST', keepalive: true, headers }).catch(() => undefined);
     sessionStorage.removeItem('user');
     sessionStorage.removeItem('token');
     set({ user: null, token: null });

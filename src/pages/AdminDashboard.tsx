@@ -1,3 +1,4 @@
+import NameCorrectionRequests from '../components/NameCorrectionRequests';
 import ChangeRequestsView from '../components/ChangeRequestsView';
 import { parseRequestedData } from '../lib/consent';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -555,7 +556,7 @@ const AdminDashboard = () => {
               </div>
             } />
 
-            <Route path="/changes" element={<ChangeRequestsView admin />} />
+            <Route path="/changes" element={<div className="space-y-8"><NameCorrectionRequests admin /><ChangeRequestsView admin /></div>} />
 
             <Route path="/support" element={<SupportTicketsView />} />
 

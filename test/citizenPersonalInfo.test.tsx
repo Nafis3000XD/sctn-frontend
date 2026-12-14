@@ -22,7 +22,7 @@ it('opens the chat assistant from the profile and requests a verified correction
         verification: 'test-grant',
         suggestion: { category: 'PERSONAL', field: null },
         catalog: [{ id: 'PERSONAL', label: 'Personal Info', fields: [
-          { key: 'fullName', label: 'Full Name', kind: 'text', required: true }
+          { key: 'phone', label: 'Phone Number', kind: 'text', required: true }
         ] }]
       }
     })
@@ -43,11 +43,11 @@ it('opens the chat assistant from the profile and requests a verified correction
   expect(screen.queryByLabelText('Field to correct')).toBeNull();
   await user.type(screen.getByLabelText('Current password'), '1234');
   await user.click(screen.getByRole('button', { name: 'Verify and open form' }));
-  await user.selectOptions(await screen.findByLabelText('Field to correct'), 'fullName');
-  const name = screen.getByLabelText('Full Name');
-  expect(name).toHaveValue('Test Citizen');
+  await user.selectOptions(await screen.findByLabelText('Field to correct'), 'phone');
+  const name = screen.getByLabelText('Phone Number');
+  expect(name).toHaveValue('');
   await user.clear(name);
-  await user.type(name, 'Corrected Citizen');
+  await user.type(name, '0123456789');
   await user.type(screen.getByLabelText('Why is this information wrong?'), 'There was a spelling error.');
   await user.click(screen.getByRole('button', { name: 'Submit for review' }));
 
@@ -58,7 +58,7 @@ it('opens the chat assistant from the profile and requests a verified correction
   });
   expect(api.post).toHaveBeenNthCalledWith(2, '/citizen/change-requests', {
     verification: 'test-grant',
-    category: 'PERSONAL', reason: 'There was a spelling error.', changes: { fullName: 'Corrected Citizen' }
+    category: 'PERSONAL', reason: 'There was a spelling error.', changes: { phone: '0123456789' }
   });
   expect(sessionStorage.getItem('sctn:correction:citizen-1')).toBeNull();
 });
